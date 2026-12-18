@@ -104,7 +104,7 @@ class TemplateRestTest {
     }
 
     @Test
-    fun `the notification's next set takes last time's numbers, and ticking it off moves on`() = runTest {
+    fun `the notification's next set takes last time's numbers, then this workout's, and ticking it off moves on`() = runTest {
         addAllBuiltIns()
         val bench = exercise("bench_press")
         val last = repository.start()
@@ -124,8 +124,9 @@ class TemplateRestTest {
         assertTrue(repository.tickNext())
         assertEquals(now, log(today).workout.lastSetAt)
         assertEquals(listOf(true, false), log(today).exercises.first().sets.map { it.done })
+        // Once a set is done this workout, the next one carries its 80 kg rather than last time's 75.
         assertTrue(repository.tickNext())
-        assertEquals(75.0, log(today).exercises.first().sets.last().weight!!, 0.01)
+        assertEquals(80.0, log(today).exercises.first().sets.last().weight!!, 0.01)
 
         // A plank never done before has no time to take: it's typed in the app instead.
         val plank = repository.upNext(repository.inProgress.first()!!)!!
