@@ -140,17 +140,24 @@ fun previousSets(logs: List<WorkoutLog>, exerciseId: Long, before: Instant): Lis
         .orEmpty()
 
 /**
- * What to show in each set's empty fields: the same set last time, or else the set above (its
- * numbers, or its own placeholder), since the next set is usually the same again.
+ * What to show in each set's empty fields. Once a set has numbers this time (ticked or typed), the
+ * sets below it offer those, carried down until the next set with its own: the next set is usually
+ * the same again. Above any such set it's the same set last time, or failing that the set above's
+ * own placeholder.
  */
 fun placeholders(sets: List<WorkoutSet>, previous: List<WorkoutSet>): List<WorkoutSet?> {
     val shown = ArrayList<WorkoutSet?>(sets.size)
-    sets.forEachIndexed { i, set ->
-        val above = sets.getOrNull(i - 1)?.let { it.filledFrom(shown[i - 1]) }
-        shown += previous.getOrNull(i) ?: above?.takeIf { it.reps != null || it.seconds != null || it.weight != null }
+    var today = false
+    sets.forEachIndexed { i, _ ->
+        val above = sets.getOrNull(i - 1)
+        if (above != null && (above.done || above.hasNumbers)) today = true
+        val carried = above?.filledFrom(shown[i - 1])?.takeIf { it.hasNumbers }
+        shown += if (today) carried else previous.getOrNull(i) ?: carried
     }
     return shown
 }
+
+private val WorkoutSet.hasNumbers: Boolean get() = reps != null || seconds != null || weight != null
 
 /** This set with any empty number taken from [placeholder]: what ticking it off saves. */
 fun WorkoutSet.filledFrom(placeholder: WorkoutSet?): WorkoutSet = copy(

@@ -112,6 +112,24 @@ class LiftRepositoryTest {
     }
 
     @Test
+    fun `a set done this time sets the next set's placeholder before last time's does`() {
+        fun set(position: Int, kg: Double? = null, reps: Int? = null, done: Boolean = false) =
+            WorkoutSet(workoutExerciseId = 1, position = position, weight = kg, reps = reps, done = done)
+        val last = listOf(set(0, 60.0, 8), set(1, 60.0, 6), set(2, 55.0, 6))
+
+        // Nothing done yet: last time's sets, one for one.
+        assertEquals(listOf(60.0 to 8, 60.0 to 6, 55.0 to 6), placeholders(listOf(set(0), set(1), set(2)), last).map { it?.weight to it?.reps })
+
+        // Set 1 went 62.5 × 5 today: set 2 offers that, and set 3, still below an empty set 2, follows it.
+        val today = listOf(set(0, 62.5, 5, done = true), set(1), set(2))
+        assertEquals(listOf(60.0 to 8, 62.5 to 5, 62.5 to 5), placeholders(today, last).map { it?.weight to it?.reps })
+
+        // Only reps typed above: the weight comes from that set's own placeholder.
+        val typed = listOf(set(0, reps = 7), set(1))
+        assertEquals(60.0 to 7, placeholders(typed, last)[1]?.let { it.weight to it.reps })
+    }
+
+    @Test
     fun `exercises can be edited, removed and put back, and removed ones stay in past workouts`() = runTest {
         addAllBuiltIns()
         val pullUp = repository.exercises.first().first { it.key == "pull_up" }
