@@ -559,7 +559,7 @@ private fun WorkoutInProgress(
                     ColumnHeaders(logged.exercise, format)
                     val shown = placeholders(logged.sets, previous[logged.entry.id].orEmpty())
                     logged.sets.forEachIndexed { index, set ->
-                        key(set.id) { SetRow(index, set, shown[index], set.id in recordSets, logged.exercise, format, actions) }
+                        key(set.id) { SetRow(index, set, shown[index], set.id in recordSets, logged.exercise, format, actions, aboveDone = logged.sets.getOrNull(index - 1)?.done) }
                     }
                     RangeCardDivider()
                     AddRow(stringResource(R.string.workout_add_set), onClick = { actions.addSet(logged.entry.id) })
@@ -743,6 +743,7 @@ private fun SetRow(
     exercise: Exercise,
     format: LiftFormat,
     actions: WorkoutActions,
+    aboveDone: Boolean? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val number = index + 1
@@ -826,8 +827,10 @@ private fun SetRow(
                 .background(background)
                 .drawWithContent {
                     drawContent()
-                    // A hairline from the fields on, between this set and the one above.
-                    if (index > 0) drawLine(line, Offset(SetRowInset.toPx(), 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx())
+                    // A hairline from the fields on, between this set and the one above. Where one is
+                    // ticked and the other isn't, the tint already parts them, and an inset line would
+                    // leave a notch at the tint's edge.
+                    if (aboveDone == set.done) drawLine(line, Offset(SetRowInset.toPx(), 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx())
                 }
                 .padding(start = RangeSpace.s1, end = RangeSpace.s4),
             horizontalArrangement = Arrangement.spacedBy(RangeSpace.s3),

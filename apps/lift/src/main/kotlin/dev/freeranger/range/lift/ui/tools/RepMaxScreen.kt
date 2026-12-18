@@ -112,7 +112,8 @@ fun RepMaxScreen(onBack: () -> Unit, initialWeight: String = "", initialReps: St
                 Column {
                     RangeCard(Modifier.padding(top = RangeSpace.s4)) {
                         RepMax.REPS.forEachIndexed { index, n ->
-                            if (index > 0) RangeCardDivider(inset = RangeSpace.s4)
+                            // No inset line next to the typed row's tint, which would leave a notch at its edge (REPS is a run of numbers, so the row above is n - 1).
+                            if (index > 0 && n != count && n - 1 != count) RangeCardDivider(inset = RangeSpace.s4)
                             RepRow(n, RepMax.rounded(RepMax.weightFor(shown, n)), RepMax.weightFor(shown, n) / shown, n == count, format::kg, format::reps)
                         }
                     }
