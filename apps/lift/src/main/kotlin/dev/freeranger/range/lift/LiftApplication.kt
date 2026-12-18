@@ -11,6 +11,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import dev.freeranger.range.ui.update.RangeUpdates
+import dev.freeranger.range.ui.theme.RangeAccents
 
 /** Everything that lives as long as the app. Built by hand: the app is small enough not to need a DI framework. */
 class AppContainer(context: Context) {
@@ -28,6 +30,8 @@ class LiftApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Checks GitHub for updates in GitHub builds; does nothing in F-Droid builds.
+        RangeUpdates.start(this, app = "lift", accent = RangeAccents.Lift)
         container = AppContainer(this)
         WorkoutNotification.createChannel(this)
         container.notification.follow(container.scope)
