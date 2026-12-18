@@ -43,6 +43,12 @@ import dev.freeranger.range.ui.settings.RangeAppearance
 import dev.freeranger.range.ui.settings.RangeBackup
 import dev.freeranger.range.ui.settings.RangeLicense
 import dev.freeranger.range.ui.settings.RangeLicenseScreen
+import dev.freeranger.range.ui.settings.RangeSettingsScreen
+import dev.freeranger.range.ui.update.RangeUpdatesUi
+import dev.freeranger.range.ui.update.UpdateChannel
+import dev.freeranger.range.ui.update.UpdateDialog
+import dev.freeranger.range.ui.update.UpdateInstall
+import dev.freeranger.range.ui.update.UpdateStatus
 import dev.freeranger.range.ui.settings.ThemeMode
 import dev.freeranger.range.ui.theme.RangeAccents
 import dev.freeranger.range.ui.theme.RangeTheme
@@ -137,17 +143,55 @@ class ScreenshotTest {
     @Test
     fun scheduleEndsAfter() {
         val start = friday.minusDays(17)
-        capture {
-            ScheduleSheet(
-                initial = Schedule(start, emptyList(), Repeat(end = RepeatEnd.After(30), anchor = start)),
-                today = friday,
-                onDone = {},
-                onDismiss = {},
-            )
+        compose.setContent {
+            RangeTheme(accent = RangeAccents.Tasks, appearance = RangeAppearance(dynamicColor = false)) {
+                ScheduleSheet(
+                    initial = Schedule(start, emptyList(), Repeat(end = RepeatEnd.After(30), anchor = start)),
+                    today = friday,
+                    onDone = {},
+                    onDismiss = {},
+                )
+            }
         }
         compose.onNodeWithText("Last day", substring = true).performScrollTo()
         compose.waitForIdle()
         captureScreenRoboImage()
+    }
+
+    private fun updates(status: UpdateStatus) = RangeUpdatesUi(
+        version = "0.1.0-nightly.97",
+        channel = UpdateChannel.Nightly,
+        install = UpdateInstall.Ask,
+        status = status,
+        onChannelChange = {},
+        onInstallChange = {},
+        onCheck = {},
+        onUpdate = {},
+    )
+
+    // The shared Updates section, scrolled to, with an update waiting.
+    @Test
+    fun settingsUpdates() {
+        compose.setContent {
+            RangeTheme(accent = RangeAccents.Tasks, appearance = RangeAppearance(dynamicColor = false)) {
+                RangeSettingsScreen(
+                    appearance = RangeAppearance(dynamicColor = false),
+                    onAppearanceChange = {},
+                    onBack = {},
+                    onOpenAbout = {},
+                    updates = updates(UpdateStatus.Available("0.1.0-nightly.99", listOf("Let tasks be added and ticked off for gone days"))),
+                )
+            }
+        }
+        compose.onNodeWithText("Version", substring = true).performScrollTo()
+        compose.waitForIdle()
+        captureScreenRoboImage()
+    }
+
+    @Test
+    fun updateDownloading() = capture {
+        List()
+        UpdateDialog("Tasks", UpdateStatus.Downloading("0.1.0-nightly.99", 40), onClose = {})
     }
 
     @Test

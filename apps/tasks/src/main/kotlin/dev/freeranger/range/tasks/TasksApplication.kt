@@ -13,6 +13,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import dev.freeranger.range.ui.update.RangeUpdates
+import dev.freeranger.range.ui.theme.RangeAccents
 
 /** Everything that lives as long as the app. Built by hand: the app is small enough not to need a DI framework. */
 class AppContainer(context: Context) {
@@ -32,6 +34,8 @@ class TasksApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Checks GitHub for updates in GitHub builds; does nothing in F-Droid builds.
+        RangeUpdates.start(this, app = "tasks", accent = RangeAccents.Tasks)
         container = AppContainer(this)
         TaskNotifications.createChannel(this)
         // Cheap, and repairs any alarm the system dropped while the app wasn't running.
