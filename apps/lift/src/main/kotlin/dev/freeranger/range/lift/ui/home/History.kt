@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.ListItem
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +30,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -36,8 +39,16 @@ import dev.freeranger.range.lift.data.Totals
 import dev.freeranger.range.lift.data.WorkoutLog
 import dev.freeranger.range.lift.data.totals
 import dev.freeranger.range.lift.ui.common.LiftFormat
+import dev.freeranger.range.lift.ui.common.LiftTextInset
+import dev.freeranger.range.lift.ui.common.Stat
+import dev.freeranger.range.lift.ui.common.StatsCard
+import dev.freeranger.range.lift.ui.common.animated
+import dev.freeranger.range.lift.ui.common.liftCard
+import dev.freeranger.range.ui.components.RangeCardDivider
 import dev.freeranger.range.ui.components.RangeMonthGrid
 import dev.freeranger.range.ui.components.RangeSectionHeader
+import dev.freeranger.range.ui.components.rangeCardItem
+import dev.freeranger.range.ui.icons.RangeIcons
 import dev.freeranger.range.ui.theme.RangeSpace
 import java.time.LocalDate
 
@@ -58,9 +69,9 @@ internal fun DayLog(state: HomeState, day: LocalDate, format: LiftFormat, action
         Empty(state, R.string.workouts_rest_day, contentPadding)
         return
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(RangeSpace.s3)) {
         items(workouts, key = { it.workout.id }) { log ->
-            WorkoutCard(log, format, onClick = { actions.openWorkout(log.workout.id) })
+            WorkoutCard(log, format, onClick = { actions.openWorkout(log.workout.id) }, modifier = animated())
         }
     }
 }
@@ -77,17 +88,22 @@ internal fun WeekLog(state: HomeState, start: LocalDate, format: LiftFormat, act
     val totals = remember(state.history, start, format) { totals(state.history, start, until, format.zone) }
     val days = workouts.groupBy { it.date(format) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-        item(key = "totals") { TotalsLine(totals, format) }
+        item(key = "totals") { TotalsCard(totals, format, animated()) }
         days.forEach { (day, logs) ->
-            item(key = day.toString()) { RangeSectionHeader(format.header(day)) }
-            items(logs, key = { it.workout.id }) { log ->
-                WorkoutCard(log, format, onClick = { actions.openWorkout(log.workout.id) })
+            item(key = day.toString()) { RangeSectionHeader(format.header(day), animated()) }
+            itemsIndexed(logs, key = { _, it -> it.workout.id }) { index, log ->
+                WorkoutCard(
+                    log,
+                    format,
+                    onClick = { actions.openWorkout(log.workout.id) },
+                    modifier = animated().padding(top = if (index > 0) RangeSpace.s3 else 0.dp),
+                )
             }
         }
     }
 }
 
-/** A month's page: a calendar with the days trained filled in, what it added up to, and a line per workout. */
+/** A month's page: a calendar with the days trained filled in, what it added up to, and a row per workout. */
 @Composable
 internal fun MonthLog(
     state: HomeState,
@@ -121,7 +137,7 @@ internal fun MonthLog(
                 item(key = "none") {
                     Text(
                         stringResource(if (state.history.isEmpty()) R.string.workouts_empty else R.string.history_none),
-                        Modifier.fillMaxWidth().padding(RangeSpace.s8),
+                        animated().fillMaxWidth().padding(RangeSpace.s8),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -129,9 +145,10 @@ internal fun MonthLog(
                 }
             }
         } else {
-            item(key = "totals") { TotalsLine(totals, format, Modifier.padding(top = RangeSpace.s4)) }
-            items(workouts, key = { it.workout.id }) { log ->
-                WorkoutRow(log, format, onClick = { actions.openWorkout(log.workout.id) })
+            item(key = "totals") { TotalsCard(totals, format, animated().padding(top = RangeSpace.s4)) }
+            item(key = "gap") { Spacer(Modifier.height(RangeSpace.s3)) }
+            itemsIndexed(workouts, key = { _, it -> it.workout.id }) { index, log ->
+                WorkoutRow(log, format, onClick = { actions.openWorkout(log.workout.id) }, modifier = animated().rangeCardItem(index, workouts.size, ROW_TEXT_INSET))
             }
         }
     }
@@ -154,8 +171,8 @@ internal fun AllLog(state: HomeState, today: LocalDate, format: LiftFormat, acti
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(horizontal = RangeSpace.gutter)
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(horizontal = LiftTextInset)
                         .padding(top = RangeSpace.s4, bottom = RangeSpace.s2)
                         .semantics(mergeDescendants = true) { heading() },
                     verticalAlignment = Alignment.CenterVertically,
@@ -163,8 +180,8 @@ internal fun AllLog(state: HomeState, today: LocalDate, format: LiftFormat, acti
                     Text(
                         format.month(month, today),
                         Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
                         pluralStringResource(R.plurals.exercise_workouts, logs.size, logs.size),
@@ -173,19 +190,23 @@ internal fun AllLog(state: HomeState, today: LocalDate, format: LiftFormat, acti
                     )
                 }
             }
-            items(logs, key = { it.workout.id }) { log ->
-                WorkoutRow(log, format, onClick = { actions.openWorkout(log.workout.id) })
+            itemsIndexed(logs, key = { _, it -> it.workout.id }) { index, log ->
+                WorkoutRow(log, format, onClick = { actions.openWorkout(log.workout.id) }, modifier = animated().rangeCardItem(index, logs.size, ROW_TEXT_INSET))
             }
         }
     }
 }
 
+/** Where a workout row's text starts, for the hairlines between rows. */
+private val ROW_TEXT_INSET = 68.dp
+
 @Composable
 private fun Empty(state: HomeState, text: Int, contentPadding: PaddingValues) {
     if (!state.loaded) return
-    Box(Modifier.fillMaxSize().padding(contentPadding).padding(RangeSpace.s8), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().padding(contentPadding).padding(RangeSpace.s8), contentAlignment = Alignment.TopCenter) {
         Text(
             stringResource(if (state.history.isEmpty()) R.string.workouts_empty else text),
+            modifier = Modifier.padding(top = RangeSpace.s8),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -193,56 +214,70 @@ private fun Empty(state: HomeState, text: Int, contentPadding: PaddingValues) {
     }
 }
 
-/** "3 workouts · 46 sets · 12,400 kg" */
+/** What a week or month added up to: workouts, sets and volume. */
 @Composable
-private fun TotalsLine(totals: Totals, format: LiftFormat, modifier: Modifier = Modifier) {
-    Text(
-        stringResource(
-            R.string.history_totals,
-            pluralStringResource(R.plurals.exercise_workouts, totals.workouts, totals.workouts),
-            format.sets(totals.sets),
-            format.volume(totals.volume),
+private fun TotalsCard(totals: Totals, format: LiftFormat, modifier: Modifier = Modifier) {
+    StatsCard(
+        listOf(
+            Stat(stringResource(R.string.stat_workouts), totals.workouts.toString()),
+            Stat(stringResource(R.string.stat_sets), totals.sets.toString()),
+            Stat(stringResource(R.string.stat_volume), format.volume(totals.volume)),
         ),
-        modifier.padding(horizontal = RangeSpace.gutter).padding(bottom = RangeSpace.s1),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
     )
 }
 
 /** A workout in full: when, how long and how much, then each exercise's sets and best set. */
 @Composable
-private fun WorkoutCard(log: WorkoutLog, format: LiftFormat, onClick: () -> Unit) {
+private fun WorkoutCard(log: WorkoutLog, format: LiftFormat, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val workout = log.workout
-    Card(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s1),
-    ) {
-        Column(Modifier.padding(RangeSpace.s4)) {
-            Text(format.name(workout), style = MaterialTheme.typography.titleMedium)
-            Text(
-                stringResource(
-                    R.string.workout_summary,
-                    format.time(workout.startedAt),
-                    format.duration(workout.startedAt, workout.finishedAt ?: workout.startedAt),
-                    format.volume(log.volume),
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (log.exercises.isNotEmpty()) Spacer(Modifier.height(RangeSpace.s3))
-            log.exercises.forEach { logged ->
-                Row(horizontalArrangement = Arrangement.spacedBy(RangeSpace.s3)) {
-                    Text(
-                        "${logged.sets.count { it.done }} × ${format.name(logged.exercise)}",
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    logged.best?.let {
-                        Text(format.set(it, logged.exercise), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val colors = MaterialTheme.colorScheme
+    Column(modifier.liftCard().clickable(onClick = onClick)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = RangeSpace.s4, end = RangeSpace.s3, top = RangeSpace.s3, bottom = RangeSpace.s3),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(format.name(workout), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    stringResource(
+                        R.string.workout_summary,
+                        format.time(workout.startedAt),
+                        format.duration(workout.startedAt, workout.finishedAt ?: workout.startedAt),
+                        format.volume(log.volume),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(RangeIcons.ChevronRight, contentDescription = null, tint = colors.outline, modifier = Modifier.size(18.dp))
+        }
+        if (log.exercises.isNotEmpty()) {
+            RangeCardDivider(inset = RangeSpace.s4)
+            Column(
+                Modifier.padding(horizontal = RangeSpace.s4, vertical = RangeSpace.s3),
+                verticalArrangement = Arrangement.spacedBy(RangeSpace.s1 + 2.dp),
+            ) {
+                log.exercises.forEach { logged ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(RangeSpace.s3)) {
+                        Text(
+                            logged.sets.count { it.done }.toString(),
+                            modifier = Modifier.width(20.dp),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            color = colors.onSurfaceVariant,
+                        )
+                        Text(
+                            format.name(logged.exercise),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        logged.best?.let {
+                            Text(format.set(it, logged.exercise), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = colors.onSurfaceVariant)
+                        }
                     }
                 }
             }
@@ -250,25 +285,40 @@ private fun WorkoutCard(log: WorkoutLog, format: LiftFormat, onClick: () -> Unit
     }
 }
 
-/** A workout on one line, for scanning many: the date, its name and exercises, and how long it took. */
+/** A workout on one row, for scanning many: the date, its name and exercises, and how long it took. */
 @Composable
-private fun WorkoutRow(log: WorkoutLog, format: LiftFormat, onClick: () -> Unit) {
+private fun WorkoutRow(log: WorkoutLog, format: LiftFormat, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val workout = log.workout
     val date = log.date(format)
-    ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
-        leadingContent = {
-            Column(Modifier.width(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(format.weekdayShort(date), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable(onClick = onClick)
+            .padding(start = RangeSpace.s2, end = RangeSpace.s4, top = RangeSpace.s2, bottom = RangeSpace.s2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(format.weekdayShort(date), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
+            Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
+        }
+        Column(Modifier.weight(1f).padding(start = RangeSpace.s2, end = RangeSpace.s3)) {
+            Text(format.name(workout), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (log.exercises.isNotEmpty()) {
+                Text(
+                    log.exercises.joinToString(", ") { format.name(it.exercise) },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-        },
-        headlineContent = { Text(format.name(workout), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = if (log.exercises.isEmpty()) null else {
-            { Text(log.exercises.joinToString(", ") { format.name(it.exercise) }, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        },
-        trailingContent = {
-            Text(format.duration(workout.startedAt, workout.finishedAt ?: workout.startedAt), style = MaterialTheme.typography.labelMedium)
-        },
-    )
+        }
+        Text(
+            format.duration(workout.startedAt, workout.finishedAt ?: workout.startedAt),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant,
+        )
+    }
 }

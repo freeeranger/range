@@ -3,6 +3,32 @@ package dev.freeranger.range.lift.ui.workout
 import android.text.InputType
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.heading
+import dev.freeranger.range.lift.ui.common.AddRow
+import dev.freeranger.range.lift.ui.common.LiftTextInset
+import dev.freeranger.range.lift.ui.common.LiftTopBar
+import dev.freeranger.range.lift.ui.common.animated
+import dev.freeranger.range.lift.ui.common.liftCard
+import dev.freeranger.range.lift.ui.common.pressSquish
+import dev.freeranger.range.ui.components.RangeCardDivider
+import dev.freeranger.range.ui.components.RangeCardMargin
+import dev.freeranger.range.ui.components.RangeSectionHeader
+import dev.freeranger.range.ui.theme.RangeMotion
+import dev.freeranger.range.ui.theme.rangePressScale
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
@@ -34,16 +60,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -53,7 +75,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -277,119 +298,124 @@ fun WorkoutScreen(
 
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = {
-            val since = workout.sinceLastSet(now)
-            AnimatedVisibility(visible = since != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                RestBar(since ?: Duration.ZERO, format)
-            }
-        },
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(format.name(workout), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            if (workout.isFinished) format.day(workout.startedAt, today) else format.stopwatch(workout.startedAt, now),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            LiftTopBar(onBack = actions.back) {
+                Box {
+                    IconButton(onClick = { menu = true }) {
+                        Icon(RangeIcons.MoreHoriz, contentDescription = stringResource(R.string.action_more))
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (log.exercises.isNotEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.template_save)) },
+                                leadingIcon = { Icon(RangeIcons.BookmarkAdd, contentDescription = null) },
+                                onClick = {
+                                    menu = false
+                                    dialog = WorkoutDialog.SaveTemplate
+                                },
+                            )
+                        }
+                        if (workout.isFinished && !editing) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.workout_repeat)) },
+                                leadingIcon = { Icon(RangeIcons.Repeat, contentDescription = null) },
+                                enabled = !state.busy,
+                                onClick = {
+                                    menu = false
+                                    actions.repeat()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.workout_edit)) },
+                                leadingIcon = { Icon(RangeIcons.EditNote, contentDescription = null) },
+                                onClick = {
+                                    menu = false
+                                    editing = true
+                                },
+                            )
+                        }
+                        if (workout.isFinished) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.workout_edit_notes)) },
+                                leadingIcon = { Icon(RangeIcons.StickyNote2, contentDescription = null) },
+                                onClick = {
+                                    menu = false
+                                    dialog = WorkoutDialog.Notes
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.workout_rename)) },
+                            leadingIcon = { Icon(RangeIcons.Edit, contentDescription = null) },
+                            onClick = {
+                                menu = false
+                                dialog = WorkoutDialog.Rename
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (workout.isFinished) R.string.workout_delete else R.string.workout_discard)) },
+                            leadingIcon = { Icon(RangeIcons.Delete, contentDescription = null) },
+                            onClick = {
+                                menu = false
+                                dialog = WorkoutDialog.Delete
+                            },
                         )
                     }
-                },
-                navigationIcon = {
-                    IconButton(onClick = actions.back) { Icon(RangeIcons.ArrowBack, contentDescription = stringResource(R.string.action_back)) }
-                },
-                actions = {
-                    // Each lights up once every set is ticked off. Before then it looks off but still
-                    // works, offering to drop what's unticked; with nothing ticked at all, it is off.
-                    if (!workout.isFinished || editing) {
-                        val colors = MaterialTheme.colorScheme
-                        Button(
-                            onClick = { if (ready) end() else dialog = WorkoutDialog.DropUnticked },
+                }
+            }
+        },
+        bottomBar = {
+            val since = workout.sinceLastSet(now)
+            val ending = !workout.isFinished || editing
+            if (since != null || ending) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.background)
+                        .navigationBarsPadding()
+                        .padding(horizontal = RangeCardMargin)
+                        .padding(top = RangeSpace.s2, bottom = RangeSpace.s4),
+                    verticalArrangement = Arrangement.spacedBy(RangeSpace.s2),
+                ) {
+                    AnimatedVisibility(
+                        visible = since != null,
+                        enter = expandVertically(RangeMotion.grow()) + fadeIn(),
+                        exit = shrinkVertically(RangeMotion.grow()) + fadeOut(),
+                    ) {
+                        RestBar(since ?: Duration.ZERO, format)
+                    }
+                    if (ending) {
+                        // It lights up once every set is ticked off. Before then it looks off but still
+                        // works, offering to drop what's unticked; with nothing ticked at all, it is off.
+                        FinishButton(
+                            text = endLabel,
+                            ready = ready,
                             enabled = unticked < log.exercises.sumOf { it.sets.size },
-                            colors = if (ready) {
-                                ButtonDefaults.buttonColors()
-                            } else {
-                                ButtonDefaults.buttonColors(containerColor = colors.onSurface.copy(alpha = 0.12f), contentColor = colors.onSurface.copy(alpha = 0.38f))
-                            },
-                        ) {
-                            Text(endLabel)
-                        }
+                            onClick = { if (ready) end() else dialog = WorkoutDialog.DropUnticked },
+                        )
                     }
-                    Box {
-                        IconButton(onClick = { menu = true }) {
-                            Icon(RangeIcons.MoreVert, contentDescription = stringResource(R.string.action_more))
-                        }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            if (log.exercises.isNotEmpty()) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.template_save)) },
-                                    leadingIcon = { Icon(RangeIcons.BookmarkAdd, contentDescription = null) },
-                                    onClick = {
-                                        menu = false
-                                        dialog = WorkoutDialog.SaveTemplate
-                                    },
-                                )
-                            }
-                            if (workout.isFinished && !editing) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.workout_repeat)) },
-                                    leadingIcon = { Icon(RangeIcons.Repeat, contentDescription = null) },
-                                    enabled = !state.busy,
-                                    onClick = {
-                                        menu = false
-                                        actions.repeat()
-                                    },
-                                )
-                            }
-                            if (workout.isFinished && !editing) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.workout_edit)) },
-                                    leadingIcon = { Icon(RangeIcons.EditNote, contentDescription = null) },
-                                    onClick = {
-                                        menu = false
-                                        editing = true
-                                    },
-                                )
-                            }
-                            if (workout.isFinished) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.workout_edit_notes)) },
-                                    leadingIcon = { Icon(RangeIcons.StickyNote2, contentDescription = null) },
-                                    onClick = {
-                                        menu = false
-                                        dialog = WorkoutDialog.Notes
-                                    },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.workout_rename)) },
-                                leadingIcon = { Icon(RangeIcons.Edit, contentDescription = null) },
-                                onClick = {
-                                    menu = false
-                                    dialog = WorkoutDialog.Rename
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(if (workout.isFinished) R.string.workout_delete else R.string.workout_discard)) },
-                                leadingIcon = { Icon(RangeIcons.Delete, contentDescription = null) },
-                                onClick = {
-                                    menu = false
-                                    dialog = WorkoutDialog.Delete
-                                },
-                            )
-                        }
-                    }
-                },
-            )
+                }
+            }
         },
     ) { padding ->
         val contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + RangeSpace.s6)
         val recordSets = state.records.map { it.set.id }.toSet()
-        if (workout.isFinished && !editing) {
-            FinishedWorkout(log, recordSets, format, actions, contentPadding)
-        } else {
-            WorkoutInProgress(log, state.previous, recordSets, format, logging, contentPadding)
+        val title: @Composable () -> Unit = {
+            WorkoutTitle(
+                name = format.name(workout),
+                // The stopwatch ticks every second, so it changes in place rather than rolling.
+                line = if (workout.isFinished) format.day(workout.startedAt, today) else format.stopwatch(workout.startedAt, now),
+                onRename = { dialog = WorkoutDialog.Rename },
+            )
+        }
+        AnimatedContent(workout.isFinished && !editing, transitionSpec = { RangeMotion.swap() }, label = "workoutMode") { summary ->
+            if (summary) {
+                FinishedWorkout(log, recordSets, format, actions, contentPadding, title, onNotes = { dialog = WorkoutDialog.Notes })
+            } else {
+                WorkoutInProgress(log, state.previous, recordSets, format, logging, contentPadding, title)
+            }
         }
     }
 
@@ -460,6 +486,34 @@ fun WorkoutScreen(
 
 private val SetColumn = 48.dp
 
+/** Where a set row's fields start, for the hairlines between rows. */
+private val SetRowInset = RangeSpace.s1 + SetColumn + RangeSpace.s3
+
+/** The workout's name, tapped to rename it, and the [line] under it: the stopwatch, or the day it was done. */
+@Composable
+private fun WorkoutTitle(name: String, line: String, onRename: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom = RangeSpace.s4)) {
+        Text(
+            name,
+            modifier = Modifier
+                .padding(horizontal = RangeSpace.s3)
+                .clip(MaterialTheme.shapes.small)
+                .clickable(onClick = onRename)
+                .padding(horizontal = RangeSpace.s1 + 2.dp, vertical = 2.dp)
+                .semantics { heading() },
+            style = MaterialTheme.typography.headlineMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            line,
+            modifier = Modifier.padding(horizontal = LiftTextInset),
+            style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 @Composable
 private fun WorkoutInProgress(
     log: WorkoutLog,
@@ -468,6 +522,7 @@ private fun WorkoutInProgress(
     format: LiftFormat,
     actions: WorkoutActions,
     contentPadding: PaddingValues,
+    title: @Composable () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     val byEntry = log.exercises.associateBy { it.entry.id }
@@ -491,6 +546,7 @@ private fun WorkoutInProgress(
         state = listState,
         contentPadding = contentPadding,
     ) {
+        item(key = "title") { title() }
         items(order.mapNotNull(byEntry::get), key = { it.entry.id }) { logged ->
             ReorderableItem(reorderState, key = logged.entry.id) { dragging ->
                 val elevation by animateDpAsState(if (dragging) 8.dp else 0.dp, label = "cardElevation")
@@ -505,61 +561,73 @@ private fun WorkoutInProgress(
                     logged.sets.forEachIndexed { index, set ->
                         key(set.id) { SetRow(index, set, shown[index], set.id in recordSets, logged.exercise, format, actions) }
                     }
-                    TextButton(onClick = { actions.addSet(logged.entry.id) }, modifier = Modifier.padding(start = RangeSpace.s2, bottom = RangeSpace.s1)) {
-                        Icon(RangeIcons.Add, contentDescription = null)
-                        Text(stringResource(R.string.workout_add_set), modifier = Modifier.padding(start = RangeSpace.s2))
-                    }
+                    RangeCardDivider()
+                    AddRow(stringResource(R.string.workout_add_set), onClick = { actions.addSet(logged.entry.id) })
                 }
             }
         }
         item(key = "add exercise") {
-            Column(Modifier.padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s4)) {
-                FilledTonalButton(onClick = actions.addExercise, modifier = Modifier.fillMaxWidth()) {
-                    Icon(RangeIcons.Add, contentDescription = null)
-                    Text(stringResource(R.string.workout_add_exercise), modifier = Modifier.padding(start = RangeSpace.s2))
-                }
-            }
+            AddRow(stringResource(R.string.workout_add_exercise), onClick = actions.addExercise, modifier = animated().padding(top = RangeSpace.s1).liftCard())
         }
     }
 }
 
 @Composable
-private fun FinishedWorkout(log: WorkoutLog, recordSets: Set<Long>, format: LiftFormat, actions: WorkoutActions, contentPadding: PaddingValues) {
+private fun FinishedWorkout(
+    log: WorkoutLog,
+    recordSets: Set<Long>,
+    format: LiftFormat,
+    actions: WorkoutActions,
+    contentPadding: PaddingValues,
+    title: @Composable () -> Unit,
+    onNotes: () -> Unit,
+) {
     val workout = log.workout
+    val colors = MaterialTheme.colorScheme
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+        item(key = "title") { title() }
         item(key = "stats") {
-            StatsCard {
-                Stat(stringResource(R.string.stat_duration), format.duration(workout.startedAt, workout.finishedAt ?: workout.startedAt))
-                Stat(stringResource(R.string.stat_sets), log.doneSets.size.toString())
-                Stat(stringResource(R.string.stat_volume), format.volume(log.volume))
-            }
+            StatsCard(
+                listOf(
+                    Stat(stringResource(R.string.stat_duration), format.duration(workout.startedAt, workout.finishedAt ?: workout.startedAt)),
+                    Stat(stringResource(R.string.stat_sets), log.doneSets.size.toString()),
+                    Stat(stringResource(R.string.stat_volume), format.volume(log.volume)),
+                ),
+                modifier = animated(),
+            )
         }
         if (workout.notes.isNotBlank()) {
             item(key = "notes") {
-                ExerciseCard(elevation = 0.dp) {
-                    Column(Modifier.padding(RangeSpace.s4)) {
-                        Text(stringResource(R.string.workout_notes), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(workout.notes, style = MaterialTheme.typography.bodyLarge)
-                    }
+                Column(animated()) {
+                    RangeSectionHeader(stringResource(R.string.workout_notes))
+                    // Tapped to change, like the rest of a page's text.
+                    Text(
+                        workout.notes,
+                        modifier = Modifier.liftCard().clickable(onClick = onNotes).padding(RangeSpace.s4),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
                 }
             }
         }
         items(log.exercises, key = { it.entry.id }) { logged ->
-            ExerciseCard(elevation = 0.dp) {
+            ExerciseCard(elevation = 0.dp, modifier = animated().padding(top = RangeSpace.s1)) {
                 ExerciseHeader(logged, format, actions)
-                logged.sets.forEachIndexed { index, set ->
-                    Row(
-                        Modifier.padding(horizontal = RangeSpace.s4).padding(bottom = RangeSpace.s2),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "${index + 1}",
-                            modifier = Modifier.width(32.dp),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(format.set(set, logged.exercise), style = MaterialTheme.typography.bodyLarge)
-                        if (set.id in recordSets) RecordBadge(Modifier.padding(start = RangeSpace.s2))
+                RangeCardDivider(inset = RangeSpace.s4)
+                Column(Modifier.padding(vertical = RangeSpace.s2)) {
+                    logged.sets.forEachIndexed { index, set ->
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(horizontal = RangeSpace.s4),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "${index + 1}",
+                                modifier = Modifier.width(32.dp),
+                                style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+                                color = colors.onSurfaceVariant,
+                            )
+                            Text(format.set(set, logged.exercise), style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"))
+                            if (set.id in recordSets) RecordBadge(Modifier.padding(start = RangeSpace.s2))
+                        }
                     }
                 }
             }
@@ -567,16 +635,18 @@ private fun FinishedWorkout(log: WorkoutLog, recordSets: Set<Long>, format: Lift
     }
 }
 
+/** A grey card for one exercise, lifted with a shadow while it's dragged; it grows and shrinks smoothly as sets come and go. */
 @Composable
-private fun ExerciseCard(elevation: Dp, content: @Composable () -> Unit) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = RangeSpace.s3, vertical = RangeSpace.s1),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = elevation),
+private fun ExerciseCard(elevation: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(
+        modifier = modifier
+            .padding(horizontal = RangeCardMargin, vertical = RangeSpace.s1)
+            .fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shadowElevation = elevation,
     ) {
-        content()
+        Column(Modifier.animateContentSize(RangeMotion.grow())) { content() }
     }
 }
 
@@ -587,28 +657,38 @@ private fun ExerciseHeader(logged: LoggedExercise, format: LiftFormat, actions: 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = if (handle != null) 0.dp else RangeSpace.s4, end = RangeSpace.s1)
-            .height(56.dp),
+            .height(56.dp)
+            .padding(start = if (handle != null) RangeSpace.s1 else 0.dp, end = RangeSpace.s1),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         handle?.invoke()
-        Column(
+        Row(
             Modifier
                 .weight(1f)
-                .clickable { actions.openExercise(logged.exercise.id) },
+                .fillMaxHeight()
+                .clip(MaterialTheme.shapes.small)
+                .clickable { actions.openExercise(logged.exercise.id) }
+                .padding(start = if (handle != null) 0.dp else RangeSpace.s4),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 format.name(logged.exercise),
+                modifier = Modifier.weight(1f, fill = false),
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+            Icon(
+                RangeIcons.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(start = RangeSpace.s1).size(16.dp),
             )
         }
         if (handle != null) {
             Box {
                 IconButton(onClick = { menu = true }) {
-                    Icon(RangeIcons.MoreVert, contentDescription = stringResource(R.string.action_more))
+                    Icon(RangeIcons.MoreHoriz, contentDescription = stringResource(R.string.action_more))
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
@@ -629,6 +709,8 @@ private fun ExerciseHeader(logged: LoggedExercise, format: LiftFormat, actions: 
                     )
                 }
             }
+        } else {
+            Spacer(Modifier.width(RangeSpace.s3))
         }
     }
 }
@@ -638,7 +720,7 @@ private fun ColumnHeaders(exercise: Exercise, format: LiftFormat) {
     val style = MaterialTheme.typography.labelMedium
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        modifier = Modifier.padding(start = RangeSpace.s1, end = RangeSpace.s4),
+        modifier = Modifier.padding(start = RangeSpace.s1, end = RangeSpace.s4, bottom = RangeSpace.s1),
         horizontalArrangement = Arrangement.spacedBy(RangeSpace.s3),
     ) {
         Text(stringResource(R.string.workout_column_set), Modifier.width(SetColumn), style = style, color = color, textAlign = TextAlign.Center)
@@ -717,10 +799,10 @@ private fun SetRow(
 
     val dismiss = rememberSwipeToDismissBoxState()
     val card = colors.surfaceContainer
-    // A light wash of the accent, opaque so the delete background stays hidden until swiped.
-    // Dark containers are deeper, so dark themes take less of it.
-    val done = colors.secondaryContainer.copy(alpha = if (card.luminance() < 0.5f) 0.3f else 0.45f).compositeOver(card)
-    val background by animateColorAsState(if (set.done) done else card, label = "setBackground")
+    // A faint wash of the accent once done, opaque so the delete background stays hidden until swiped.
+    val done = colors.primary.copy(alpha = if (card.luminance() < 0.5f) 0.07f else 0.09f).compositeOver(card)
+    val background by animateColorAsState(if (set.done) done else card, RangeMotion.fade(), label = "setBackground")
+    val line = colors.outlineVariant
     SwipeToDismissBox(
         state = dismiss,
         enableDismissFromStartToEnd = false,
@@ -740,19 +822,30 @@ private fun SetRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 56.dp)
                 .background(background)
+                .drawWithContent {
+                    drawContent()
+                    // A hairline from the fields on, between this set and the one above.
+                    if (index > 0) drawLine(line, Offset(SetRowInset.toPx(), 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx())
+                }
                 .padding(start = RangeSpace.s1, end = RangeSpace.s4),
             horizontalArrangement = Arrangement.spacedBy(RangeSpace.s3),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box {
+            Box(Modifier.pressSquish()) {
                 RangeNumberCheck(
                     number = number,
                     checked = set.done,
                     onCheckedChange = tick,
                     contentDescription = stringResource(R.string.workout_set_done, number),
                 )
-                if (record) RecordBadge(Modifier.align(Alignment.TopEnd))
+                androidx.compose.animation.AnimatedVisibility(
+                    record,
+                    modifier = Modifier.align(Alignment.TopEnd),
+                    enter = scaleIn(RangeMotion.slide()) + fadeIn(),
+                    exit = scaleOut() + fadeOut(),
+                ) { RecordBadge() }
             }
             // Bodyweight takes a sign: plus for weight added, minus for help.
             val signed = exercise.load == Load.Bodyweight
@@ -790,8 +883,7 @@ private fun SetRow(
     }
 }
 
-/** A compact Material text field for a number in a set row, showing [placeholder] while empty. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** A field for a number in a set row: a raised grey inside the card, outlined in the accent while typing, showing [placeholder] while empty. */
 @Composable
 private fun NumberField(
     value: String,
@@ -805,11 +897,9 @@ private fun NumberField(
 ) {
     val colors = MaterialTheme.colorScheme
     val interactions = remember { MutableInteractionSource() }
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        unfocusedContainerColor = colors.surfaceContainerHighest,
-        focusedContainerColor = colors.surfaceContainerHighest,
-        unfocusedBorderColor = Color.Transparent,
-    )
+    val focused by interactions.collectIsFocusedAsState()
+    val border by animateColorAsState(if (focused) colors.primary else Color.Transparent, RangeMotion.fade(), label = "fieldBorder")
+    val shape = MaterialTheme.shapes.small
     val textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface, textAlign = TextAlign.Center, fontFeatureSettings = "tnum")
     SignedKeyboard(signed) {
         BasicTextField(
@@ -825,28 +915,20 @@ private fun NumberField(
             visualTransformation = visualTransformation,
             interactionSource = interactions,
             decorationBox = { field ->
-                OutlinedTextFieldDefaults.DecorationBox(
-                    value = value,
-                    innerTextField = field,
-                    enabled = true,
-                    singleLine = true,
-                    visualTransformation = visualTransformation,
-                    interactionSource = interactions,
-                    placeholder = placeholder?.let {
-                        { Text(it, Modifier.fillMaxWidth(), style = textStyle.copy(color = colors.onSurfaceVariant.copy(alpha = 0.6f))) }
-                    },
-                    colors = fieldColors,
-                    contentPadding = PaddingValues(horizontal = RangeSpace.s1),
-                    container = {
-                        OutlinedTextFieldDefaults.Container(
-                            enabled = true,
-                            isError = false,
-                            interactionSource = interactions,
-                            colors = fieldColors,
-                            shape = RoundedCornerShape(8.dp),
-                        )
-                    },
-                )
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .clip(shape)
+                        .background(colors.surfaceContainerHigh)
+                        .border(1.5.dp, border, shape)
+                        .padding(horizontal = RangeSpace.s1),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (value.isEmpty() && placeholder != null) {
+                        Text(placeholder, Modifier.fillMaxWidth(), style = textStyle.copy(color = colors.onSurfaceVariant.copy(alpha = 0.6f)), maxLines = 1)
+                    }
+                    field()
+                }
             },
         )
     }
@@ -945,25 +1027,51 @@ private fun AnnounceRecords(records: List<Record>, enabled: Boolean, format: Lif
     }
 }
 
-/** Time since the last set, counting up. */
+/** Time since the last set, counting up, on a card above the main button. */
 @Composable
 private fun RestBar(since: Duration, format: LiftFormat) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s3),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(RangeIcons.Timer, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Text(
-                stringResource(R.string.rest_label),
-                modifier = Modifier.weight(1f).padding(start = RangeSpace.s3),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(format.seconds(since.seconds.toInt()), style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"))
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(horizontal = RangeSpace.s4)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(RangeIcons.Timer, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Text(
+            stringResource(R.string.rest_label),
+            modifier = Modifier.weight(1f).padding(start = RangeSpace.s3),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Text(format.seconds(since.seconds.toInt()), style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"))
+    }
+}
+
+/**
+ * Finish, full width at the bottom: in the accent once every set is ticked off, a quiet grey
+ * before then (still tappable, to offer dropping what's unticked), and off with nothing ticked.
+ */
+@Composable
+private fun FinishButton(text: String, ready: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val container by animateColorAsState(if (ready) colors.primary else colors.surfaceContainerHigh, RangeMotion.fade(), label = "finishContainer")
+    val content by animateColorAsState(if (ready) colors.onPrimary else colors.onSurfaceVariant, RangeMotion.fade(), label = "finishContent")
+    val interactions = remember { MutableInteractionSource() }
+    Button(
+        onClick = onClick,
+        modifier = Modifier.rangePressScale(interactions).fillMaxWidth().height(52.dp),
+        enabled = enabled,
+        shape = MaterialTheme.shapes.large,
+        colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = content),
+        interactionSource = interactions,
+    ) {
+        AnimatedVisibility(ready, enter = fadeIn() + expandHorizontally(RangeMotion.slide()), exit = fadeOut() + shrinkHorizontally(RangeMotion.slide())) {
+            Icon(RangeIcons.Check, contentDescription = null, modifier = Modifier.padding(end = RangeSpace.s2).size(20.dp))
         }
+        Text(text, style = MaterialTheme.typography.titleMedium)
     }
 }
 

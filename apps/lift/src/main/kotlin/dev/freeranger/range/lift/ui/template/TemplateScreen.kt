@@ -1,14 +1,27 @@
 package dev.freeranger.range.lift.ui.template
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import dev.freeranger.range.lift.ui.common.AddRow
+import dev.freeranger.range.lift.ui.common.LiftTitle
+import dev.freeranger.range.lift.ui.common.LiftTopBar
+import dev.freeranger.range.lift.ui.common.animated
+import dev.freeranger.range.ui.components.RangeCardMargin
+import dev.freeranger.range.ui.components.RangeMainButton
+import dev.freeranger.range.ui.components.rangeCardItem
+import dev.freeranger.range.ui.theme.RangeMotion
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import dev.freeranger.range.lift.data.WorkoutSet
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,14 +33,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,10 +46,8 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -181,83 +189,78 @@ fun TemplateScreen(
     )
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(template.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        summary(workoutTemplate, state.lastDone, today, format).takeIf { it.isNotEmpty() }?.let {
-                            Text(
-                                it,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+            LiftTopBar(onBack = { if (empty) stopEditing() else actions.back() }) {
+                AnimatedVisibility(!editing, enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut() + scaleOut(targetScale = 0.9f)) {
+                    IconButton(onClick = { editing = true }) {
+                        Icon(RangeIcons.Edit, contentDescription = stringResource(R.string.template_edit, template.name))
                     }
-                },
-                navigationIcon = {
-                    IconButton(onClick = { if (empty) stopEditing() else actions.back() }) {
-                        Icon(RangeIcons.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                }
+                Box {
+                    IconButton(onClick = { menu = true }) {
+                        Icon(RangeIcons.MoreHoriz, contentDescription = stringResource(R.string.action_more))
                     }
-                },
-                actions = {
-                    if (editing) {
-                        Button(onClick = stopEditing, enabled = !empty) { Text(stringResource(R.string.summary_done)) }
-                    } else {
-                        IconButton(onClick = { editing = true }) {
-                            Icon(RangeIcons.Edit, contentDescription = stringResource(R.string.template_edit, template.name))
-                        }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.workout_rename)) },
+                            leadingIcon = { Icon(RangeIcons.EditNote, contentDescription = null) },
+                            onClick = {
+                                menu = false
+                                dialog = TemplateDialog.Rename
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.template_delete)) },
+                            leadingIcon = { Icon(RangeIcons.Delete, contentDescription = null) },
+                            onClick = {
+                                menu = false
+                                dialog = TemplateDialog.Delete
+                            },
+                        )
                     }
-                    Box {
-                        IconButton(onClick = { menu = true }) {
-                            Icon(RangeIcons.MoreVert, contentDescription = stringResource(R.string.action_more))
-                        }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.workout_rename)) },
-                                leadingIcon = { Icon(RangeIcons.EditNote, contentDescription = null) },
-                                onClick = {
-                                    menu = false
-                                    dialog = TemplateDialog.Rename
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.template_delete)) },
-                                leadingIcon = { Icon(RangeIcons.Delete, contentDescription = null) },
-                                onClick = {
-                                    menu = false
-                                    dialog = TemplateDialog.Delete
-                                },
-                            )
-                        }
-                    }
-                },
-            )
+                }
+            }
         },
         bottomBar = {
-            if (!editing) Surface {
-                Button(
-                    onClick = actions.start,
-                    enabled = workoutTemplate.exercises.isNotEmpty() && !state.busy,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s3),
-                ) {
-                    Icon(RangeIcons.PlayArrow, contentDescription = null)
-                    Text(stringResource(R.string.workout_start), modifier = Modifier.padding(start = RangeSpace.s2))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .navigationBarsPadding()
+                    .padding(horizontal = RangeCardMargin, vertical = RangeSpace.s4),
+            ) {
+                AnimatedContent(editing, transitionSpec = { RangeMotion.swap() }, label = "templateButton") { isEditing ->
+                    if (isEditing) {
+                        RangeMainButton(stringResource(R.string.summary_done), onClick = stopEditing, icon = RangeIcons.Check, enabled = !empty)
+                    } else {
+                        RangeMainButton(
+                            stringResource(R.string.workout_start),
+                            onClick = actions.start,
+                            icon = RangeIcons.PlayArrow,
+                            enabled = workoutTemplate.exercises.isNotEmpty() && !state.busy,
+                        )
+                    }
                 }
             }
         },
     ) { padding ->
-        val contentPadding = PaddingValues(top = padding.calculateTopPadding() + RangeSpace.s2, bottom = padding.calculateBottomPadding() + RangeSpace.s4)
-        if (editing) {
-            PlannedExercises(workoutTemplate.exercises, format, editable, contentPadding)
-        } else {
-            Overview(workoutTemplate.exercises, state.lastBest, format, actions.openExercise, contentPadding)
+        val contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + RangeSpace.s4)
+        val title: @Composable () -> Unit = {
+            LiftTitle(
+                template.name,
+                summary(workoutTemplate, state.lastDone, today, format).takeIf { it.isNotEmpty() },
+                large = false,
+                modifier = Modifier.padding(bottom = RangeSpace.s4),
+            )
+        }
+        AnimatedContent(editing, transitionSpec = { RangeMotion.swap() }, label = "templateMode") { isEditing ->
+            if (isEditing) {
+                PlannedExercises(workoutTemplate.exercises, format, editable, contentPadding, title)
+            } else {
+                Overview(workoutTemplate.exercises, state.lastBest, format, actions.openExercise, contentPadding, title)
+            }
         }
     }
 
@@ -297,28 +300,45 @@ private fun Overview(
     format: LiftFormat,
     onOpenExercise: (Long) -> Unit,
     contentPadding: PaddingValues,
+    title: @Composable () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+        item(key = "title") { title() }
         itemsIndexed(exercises, key = { _, it -> it.entry.id }) { index, planned ->
             val best = lastBest[planned.exercise.id]?.let { stringResource(R.string.template_last_time, format.set(it, planned.exercise)) }
-            ListItem(
-                leadingContent = {
+            Row(
+                animated()
+                    .rangeCardItem(index, exercises.size, ROW_TEXT_INSET)
+                    .fillMaxWidth()
+                    .heightIn(min = 64.dp)
+                    .clickable { onOpenExercise(planned.exercise.id) }
+                    .padding(end = RangeSpace.s3, top = RangeSpace.s2, bottom = RangeSpace.s2),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "${index + 1}",
+                    modifier = Modifier.width(ROW_TEXT_INSET),
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Column(Modifier.weight(1f).padding(end = RangeSpace.s3)) {
+                    Text(format.name(planned.exercise), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "${index + 1}",
-                        modifier = Modifier.width(24.dp),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
+                        listOfNotNull(format.sets(planned.sets), best).joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
                     )
-                },
-                headlineContent = { Text(format.name(planned.exercise)) },
-                supportingContent = { Text(listOfNotNull(format.sets(planned.sets), best).joinToString(" · ")) },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier.clickable { onOpenExercise(planned.exercise.id) },
-            )
+                }
+                Icon(RangeIcons.ChevronRight, contentDescription = null, tint = colors.outline, modifier = Modifier.size(18.dp))
+            }
         }
     }
 }
+
+/** Where a row's text starts, after its number or drag handle, for the hairlines between rows. */
+private val ROW_TEXT_INSET = 52.dp
 
 @Composable
 private fun PlannedExercises(
@@ -326,6 +346,7 @@ private fun PlannedExercises(
     format: LiftFormat,
     actions: TemplateActions,
     contentPadding: PaddingValues,
+    title: @Composable () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     val byEntry = exercises.associateBy { it.entry.id }
@@ -344,26 +365,28 @@ private fun PlannedExercises(
         }
     }
 
+    val rows = order.mapNotNull(byEntry::get)
+    // The rows and "Add exercise" under them share one card.
+    val count = rows.size + 1
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
-        items(order.mapNotNull(byEntry::get), key = { it.entry.id }) { planned ->
+        item(key = "title") { title() }
+        itemsIndexed(rows, key = { _, it -> it.entry.id }) { index, planned ->
             ReorderableItem(reorderState, key = planned.entry.id) { dragging ->
-                val elevation by animateDpAsState(if (dragging) 8.dp else 0.dp, label = "rowElevation")
+                // Lifted to a lighter grey while it's dragged.
+                val lift by animateColorAsState(
+                    if (dragging) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
+                    RangeMotion.fade(),
+                    label = "rowLift",
+                )
                 val handle = Modifier.draggableHandle(
                     onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
                     onDragStopped = { actions.reorder(order) },
                 )
-                Surface(shadowElevation = elevation, tonalElevation = elevation) {
-                    PlannedRow(planned, format, actions) { RangeDragHandle(handle) }
-                }
+                PlannedRow(planned, format, actions, Modifier.rangeCardItem(index, count, ROW_TEXT_INSET).background(lift)) { RangeDragHandle(handle) }
             }
         }
         item(key = "add exercise") {
-            Column(Modifier.padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s4)) {
-                FilledTonalButton(onClick = actions.addExercise, modifier = Modifier.fillMaxWidth()) {
-                    Icon(RangeIcons.Add, contentDescription = null)
-                    Text(stringResource(R.string.workout_add_exercise), modifier = Modifier.padding(start = RangeSpace.s2))
-                }
-            }
+            AddRow(stringResource(R.string.workout_add_exercise), onClick = actions.addExercise, modifier = animated().rangeCardItem(count - 1, count, ROW_TEXT_INSET))
         }
     }
 }
@@ -374,14 +397,15 @@ private fun PlannedRow(
     planned: PlannedExercise,
     format: LiftFormat,
     actions: TemplateActions,
+    modifier: Modifier,
     handle: @Composable () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .padding(end = RangeSpace.s1),
+            .padding(start = 2.dp, end = RangeSpace.s1),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         handle()
@@ -405,7 +429,7 @@ private fun PlannedRow(
         )
         Box {
             IconButton(onClick = { menu = true }) {
-                Icon(RangeIcons.MoreVert, contentDescription = stringResource(R.string.action_more))
+                Icon(RangeIcons.MoreHoriz, contentDescription = stringResource(R.string.action_more))
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(

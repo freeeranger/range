@@ -1,22 +1,30 @@
 package dev.freeranger.range.lift.ui.template
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.FabPosition
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import dev.freeranger.range.lift.ui.common.LiftTextInset
+import dev.freeranger.range.lift.ui.common.LiftTitle
+import dev.freeranger.range.lift.ui.common.LiftTopBar
+import dev.freeranger.range.lift.ui.common.animated
+import dev.freeranger.range.lift.ui.common.rememberFoldOnScroll
+import dev.freeranger.range.ui.components.RangeFloatingButton
+import dev.freeranger.range.ui.components.rangeCardItem
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,7 +32,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,7 +65,6 @@ fun TemplatesRoute(creating: Boolean, onBack: () -> Unit, onOpen: (Long) -> Unit
 }
 
 /** Every template, each showing what's in it and when it was last done. Tap one to see it whole, change it or start it. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TemplatesScreen(
     state: TemplatesState,
@@ -72,42 +78,39 @@ fun TemplatesScreen(
     val format = rememberLiftFormat()
     val today = now.atZone(format.zone).toLocalDate()
     var creating by rememberSaveable { mutableStateOf(initiallyCreating) }
+    val fold = rememberFoldOnScroll()
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.home_templates)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(RangeIcons.ArrowBack, contentDescription = stringResource(R.string.action_back)) }
-                },
-            )
-        },
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { LiftTopBar(onBack = onBack) },
+        floatingActionButtonPosition = FabPosition.Center,
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                text = { Text(stringResource(R.string.template_new)) },
-                icon = { Icon(RangeIcons.Add, contentDescription = null) },
-                onClick = { creating = true },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            )
+            RangeFloatingButton(RangeIcons.Add, stringResource(R.string.template_new), onClick = { creating = true }, expanded = fold.expanded)
         },
     ) { padding ->
         LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = padding.calculateTopPadding() + RangeSpace.s2, bottom = padding.calculateBottomPadding() + 96.dp),
+            Modifier.fillMaxSize().nestedScroll(fold.connection),
+            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 104.dp),
         ) {
+            item(key = "title") { LiftTitle(stringResource(R.string.home_templates), large = false, modifier = Modifier.padding(bottom = RangeSpace.s4)) }
             if (state.loaded && state.templates.isEmpty()) {
                 item(key = "empty") {
                     Text(
                         stringResource(R.string.templates_empty),
-                        modifier = Modifier.fillParentMaxSize().wrapContentSize().padding(RangeSpace.s8),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = LiftTextInset, vertical = RangeSpace.s4),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
                     )
                 }
             }
-            items(state.templates, key = { it.template.id }) { template ->
-                TemplateCard(template, state.lastDone[template.template.id], today, format, onClick = { onOpen(template.template.id) })
+            itemsIndexed(state.templates, key = { _, it -> it.template.id }) { index, template ->
+                TemplateRow(
+                    template,
+                    state.lastDone[template.template.id],
+                    today,
+                    format,
+                    onClick = { onOpen(template.template.id) },
+                    modifier = animated().rangeCardItem(index, state.templates.size, RangeSpace.s4),
+                )
             }
         }
     }
@@ -123,27 +126,34 @@ fun TemplatesScreen(
     }
 }
 
+/** A template on a row of the card: its name, what's in it, and how many sets and when it was last done. */
 @Composable
-private fun TemplateCard(template: WorkoutTemplate, lastDone: Instant?, today: LocalDate, format: LiftFormat, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth().padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s1)) {
-        Column(Modifier.padding(RangeSpace.s4)) {
+private fun TemplateRow(template: WorkoutTemplate, lastDone: Instant?, today: LocalDate, format: LiftFormat, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable(onClick = onClick)
+            .padding(start = RangeSpace.s4, end = RangeSpace.s3, top = RangeSpace.s3, bottom = RangeSpace.s3),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = RangeSpace.s3)) {
             Text(template.template.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (template.exercises.isNotEmpty()) {
                 Text(
                     template.exercises.joinToString(", ") { format.name(it.exercise) },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             summary(template, lastDone, today, format).takeIf { it.isNotEmpty() }?.let {
-                Text(
-                    it,
-                    modifier = Modifier.padding(top = RangeSpace.s1),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text(it, modifier = Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
         }
+        Icon(RangeIcons.ChevronRight, contentDescription = null, tint = colors.outline, modifier = Modifier.size(18.dp))
     }
 }
 

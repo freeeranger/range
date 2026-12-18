@@ -1,6 +1,28 @@
 package dev.freeranger.range.lift.ui.exercise
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.FabPosition
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.clip
+import dev.freeranger.range.lift.ui.common.LiftTextInset
+import dev.freeranger.range.lift.ui.common.LiftTitle
+import dev.freeranger.range.lift.ui.common.LiftTopBar
+import dev.freeranger.range.lift.ui.common.animated
+import dev.freeranger.range.lift.ui.common.liftCard
+import dev.freeranger.range.ui.components.RangeCardMargin
+import dev.freeranger.range.ui.components.RangeFloatingButton
+import dev.freeranger.range.ui.components.RangeSegmentedControl
+import dev.freeranger.range.ui.components.rangeCardItem
+import dev.freeranger.range.ui.theme.RangeMotion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,23 +32,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -94,26 +111,23 @@ fun ExercisePickerScreen(
 ) {
     var selected by rememberSaveable { mutableStateOf(initialSelection) }
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(if (swapping) R.string.exercise_swap_title else R.string.exercise_pick_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(RangeIcons.ArrowBack, contentDescription = stringResource(R.string.action_back)) }
-                },
-                actions = {
-                    IconButton(onClick = onCreate) { Icon(RangeIcons.Add, contentDescription = stringResource(R.string.exercise_new)) }
-                },
-            )
+            LiftTopBar(onBack = onBack) {
+                IconButton(onClick = onCreate) { Icon(RangeIcons.Add, contentDescription = stringResource(R.string.exercise_new)) }
+            }
         },
+        floatingActionButtonPosition = FabPosition.Center,
         floatingActionButton = {
-            if (selected.isNotEmpty()) {
-                ExtendedFloatingActionButton(
-                    text = { Text(pluralStringResource(R.plurals.exercise_pick_add, selected.size, selected.size)) },
-                    icon = { Icon(RangeIcons.Check, contentDescription = null) },
-                    onClick = { onPick(selected) },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                )
+            AnimatedVisibility(
+                selected.isNotEmpty(),
+                enter = fadeIn(RangeMotion.fade()) + scaleIn(RangeMotion.slide(), initialScale = 0.8f),
+                exit = fadeOut(RangeMotion.fade()) + scaleOut(RangeMotion.slide(), targetScale = 0.8f),
+            ) {
+                // Keeps the last count while folding away.
+                var count by remember { mutableIntStateOf(selected.size) }
+                if (selected.isNotEmpty()) count = selected.size
+                RangeFloatingButton(RangeIcons.Check, pluralStringResource(R.plurals.exercise_pick_add, count, count), onClick = { onPick(selected) })
             }
         },
     ) { padding ->
@@ -127,9 +141,10 @@ fun ExercisePickerScreen(
                     else -> selected = selected + exercise.id
                 }
             },
-            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 96.dp),
+            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 104.dp),
             recent = state.recent,
             selected = selected.takeUnless { swapping },
+            title = stringResource(if (swapping) R.string.exercise_swap_title else R.string.exercise_pick_title),
         )
     }
 }
@@ -170,25 +185,14 @@ fun ExerciseDetailScreen(
     var menu by remember { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(initiallyRemoving) }
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(exercise?.let(format::name).orEmpty())
-                        exercise?.let {
-                            Text(format.about(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(RangeIcons.ArrowBack, contentDescription = stringResource(R.string.action_back)) }
-                },
-                actions = {
-                    if (exercise == null) return@TopAppBar
+            LiftTopBar(onBack = onBack) {
+                if (exercise != null) {
                     IconButton(onClick = onEdit) { Icon(RangeIcons.Edit, contentDescription = stringResource(R.string.exercise_edit)) }
                     Box {
                         IconButton(onClick = { menu = true }) {
-                            Icon(RangeIcons.MoreVert, contentDescription = stringResource(R.string.action_more))
+                            Icon(RangeIcons.MoreHoriz, contentDescription = stringResource(R.string.action_more))
                         }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(
@@ -201,50 +205,42 @@ fun ExerciseDetailScreen(
                             )
                         }
                     }
-                },
-            )
+                }
+            }
         },
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + RangeSpace.s4)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + RangeSpace.s6)) {
+            if (exercise != null) {
+                item(key = "title") { LiftTitle(format.name(exercise), format.about(exercise), large = false) }
+            }
             if (state.sessions.isEmpty() && exercise != null) {
                 item(key = "empty") {
                     Text(
                         stringResource(R.string.exercise_no_sets),
-                        modifier = Modifier.fillParentMaxSize().wrapContentSize().padding(RangeSpace.s8),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = LiftTextInset, vertical = RangeSpace.s8),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
                     )
                 }
             }
             if (state.records.isNotEmpty()) {
-                item(key = "records") { RecordsCard(state.records, today, format) }
+                item(key = "records") { RangeSectionHeader(stringResource(R.string.exercise_records), animated()) }
+                itemsIndexed(state.records, key = { _, it -> "record ${it.metric}" }) { index, record ->
+                    RecordRow(record, today, format, animated().rangeCardItem(index, state.records.size, RangeSpace.s4))
+                }
             }
             // A line needs two workouts.
             state.progression?.takeIf { it.points.size >= 2 }?.let { progression ->
-                item(key = "progress") { ProgressCard(progression, today, format) }
+                item(key = "progress") { ProgressCard(progression, today, format, animated()) }
             }
             if (state.sessions.isNotEmpty()) {
                 item(key = "history") {
                     val count = pluralStringResource(R.plurals.exercise_workouts, state.sessions.size, state.sessions.size)
-                    RangeSectionHeader(format.labelled(stringResource(R.string.exercise_history), count))
+                    RangeSectionHeader(format.labelled(stringResource(R.string.exercise_history), count), animated())
                 }
             }
-            items(state.sessions, key = { it.workout.id }) { session ->
-                Column(Modifier.padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s2)) {
-                    Text(format.day(session.workout.startedAt, today), style = MaterialTheme.typography.titleSmall)
-                    session.sets.forEachIndexed { index, set ->
-                        Row {
-                            Text(
-                                "${index + 1}",
-                                modifier = Modifier.width(32.dp),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(exercise?.let { format.set(set, it) }.orEmpty(), style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
+            itemsIndexed(state.sessions, key = { _, it -> it.workout.id }) { index, session ->
+                SessionRow(session, exercise, today, format, animated().rangeCardItem(index, state.sessions.size, RangeSpace.s4))
             }
         }
     }
@@ -268,46 +264,73 @@ fun ExerciseDetailScreen(
     }
 }
 
+/** One workout's sets of the exercise: the day, then a line per set. */
+@Composable
+private fun SessionRow(session: Session, exercise: Exercise?, today: LocalDate, format: LiftFormat, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth().padding(horizontal = RangeSpace.s4, vertical = RangeSpace.s3)) {
+        Text(format.day(session.workout.startedAt, today), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = RangeSpace.s1))
+        session.sets.forEachIndexed { index, set ->
+            Row {
+                Text(
+                    "${index + 1}",
+                    modifier = Modifier.width(28.dp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    color = colors.onSurfaceVariant,
+                )
+                Text(
+                    exercise?.let { format.set(set, it) }.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
 /**
  * How the exercise has gone, workout by workout: one number each, chosen so sets of different
  * weights and reps compare (see [ProgressMetric]). Needs two workouts to draw a line.
  */
 @Composable
-private fun ProgressCard(progression: Progression, today: LocalDate, format: LiftFormat) {
+private fun ProgressCard(progression: Progression, today: LocalDate, format: LiftFormat, modifier: Modifier = Modifier) {
     // Only ranges that show something different, with a line's worth of points, are offered.
     val ranges = remember(progression, today, format) {
         ChartRange.entries.filter { range -> range == ChartRange.All || progression.within(range, today, format).size in 2 until progression.points.size }
     }
     var range by rememberSaveable { mutableStateOf(ChartRange.All) }
-    val points = progression.within(range.takeIf { it in ranges } ?: ChartRange.All, today, format)
+    val shownRange = range.takeIf { it in ranges } ?: ChartRange.All
     val metric = progression.metric
     val value = { v: Double -> format.metric(metric, v) }
-    Card(Modifier.fillMaxWidth().padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s2)) {
-        Column(Modifier.padding(RangeSpace.s4), verticalArrangement = Arrangement.spacedBy(RangeSpace.s3)) {
-            Column {
-                Text(stringResource(metric.title), style = MaterialTheme.typography.titleMedium)
-                if (metric == ProgressMetric.OneRepMax) {
-                    Text(
-                        stringResource(R.string.progress_one_rep_max_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (ranges.size > 1) {
-                Row(horizontalArrangement = Arrangement.spacedBy(RangeSpace.s2)) {
-                    ranges.forEach {
-                        FilterChip(selected = range == it, onClick = { range = it }, label = { Text(stringResource(it.label)) })
-                    }
-                }
-            }
-            RangeLineChart(
-                values = points.map { it.value },
-                xLabel = { i -> points.getOrNull(i)?.let { format.shortDate(it.at.atZone(format.zone).toLocalDate()) }.orEmpty() },
-                valueLabel = { if (metric == ProgressMetric.Time) format.seconds(it.toInt()) else format.number(it) },
-                markerLabel = { i -> points.getOrNull(i)?.let { format.labelled(value(it.value), format.day(it.at, today)) }.orEmpty() },
-                description = stringResource(R.string.progress_description, stringResource(metric.title), points.size, value(points.last().value)),
+    Column(modifier) {
+        RangeSectionHeader(stringResource(metric.title))
+        if (ranges.size > 1) {
+            RangeSegmentedControl(
+                options = ranges.map { stringResource(it.label) },
+                selected = ranges.indexOf(shownRange),
+                onSelect = { range = ranges[it] },
+                modifier = Modifier.padding(horizontal = RangeCardMargin).padding(bottom = RangeSpace.s2),
             )
+        }
+        Column(Modifier.liftCard().padding(RangeSpace.s4), verticalArrangement = Arrangement.spacedBy(RangeSpace.s3)) {
+            if (metric == ProgressMetric.OneRepMax) {
+                Text(
+                    stringResource(R.string.progress_one_rep_max_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // A new range's line takes the place of the old one rather than jumping to it.
+            AnimatedContent(shownRange, transitionSpec = { RangeMotion.swap() }, label = "chartRange") { shown ->
+                val points = progression.within(shown, today, format)
+                RangeLineChart(
+                    values = points.map { it.value },
+                    xLabel = { i -> points.getOrNull(i)?.let { format.shortDate(it.at.atZone(format.zone).toLocalDate()) }.orEmpty() },
+                    valueLabel = { if (metric == ProgressMetric.Time) format.seconds(it.toInt()) else format.number(it) },
+                    markerLabel = { i -> points.getOrNull(i)?.let { format.labelled(value(it.value), format.day(it.at, today)) }.orEmpty() },
+                    description = stringResource(R.string.progress_description, stringResource(metric.title), points.size, value(points.last().value)),
+                )
+            }
         }
     }
 }
@@ -325,28 +348,21 @@ private fun Progression.within(range: ChartRange, today: LocalDate, format: Lift
     return points.filter { it.at.atZone(format.zone).toLocalDate() >= from }
 }
 
-/** The exercise's best ever by each measure it keeps, with the set and the day. */
+/** The exercise's best by one measure it keeps, with the set and the day. */
 @Composable
-private fun RecordsCard(records: List<Record>, today: LocalDate, format: LiftFormat) {
-    Card(Modifier.fillMaxWidth().padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s2)) {
-        Column(Modifier.padding(RangeSpace.s4), verticalArrangement = Arrangement.spacedBy(RangeSpace.s3)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(RangeIcons.EmojiEvents, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
-                Text(stringResource(R.string.exercise_records), Modifier.padding(start = RangeSpace.s2), style = MaterialTheme.typography.titleMedium)
-            }
-            records.forEach { record ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(record.metric.title), style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            format.labelled(format.set(record.set, record.exercise), format.day(record.at, today)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Text(format.metric(record.metric, record.value), style = MaterialTheme.typography.titleLarge)
-                }
-            }
+private fun RecordRow(record: Record, today: LocalDate, format: LiftFormat, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = RangeSpace.s4, vertical = RangeSpace.s2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = RangeSpace.s3)) {
+            Text(stringResource(record.metric.title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                format.labelled(format.set(record.set, record.exercise), format.day(record.at, today)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
+        Text(format.metric(record.metric, record.value), style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"))
     }
 }

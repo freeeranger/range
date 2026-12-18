@@ -1,52 +1,61 @@
 package dev.freeranger.range.lift.ui.home
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.freeranger.range.lift.LocalAppContainer
 import dev.freeranger.range.lift.R
+import dev.freeranger.range.lift.ui.common.LiftPageHeader
+import dev.freeranger.range.lift.ui.common.LiftTab
+import dev.freeranger.range.lift.ui.common.LiftTabBar
+import dev.freeranger.range.lift.ui.common.rememberFoldOnScroll
 import dev.freeranger.range.lift.ui.common.rememberLiftFormat
 import dev.freeranger.range.lift.ui.common.rememberNow
 import dev.freeranger.range.lift.ui.exercise.ExerciseList
+import dev.freeranger.range.ui.components.RangeCardMargin
 import dev.freeranger.range.ui.components.RangeDatePickerDialog
 import dev.freeranger.range.ui.components.RangeDayPager
+import dev.freeranger.range.ui.components.RangeFloatingButton
 import dev.freeranger.range.ui.components.RangePeriod
 import dev.freeranger.range.ui.components.RangePeriodPager
+import dev.freeranger.range.ui.components.RangeSegmentedControl
 import dev.freeranger.range.ui.components.RangeWeekStrip
 import dev.freeranger.range.ui.icons.RangeIcons
+import dev.freeranger.range.ui.theme.RangeMotion
 import dev.freeranger.range.ui.theme.RangeSpace
 import java.time.Instant
 import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
 
 @Composable
 fun HomeRoute(
@@ -94,10 +103,10 @@ enum class HomeTab { Workouts, Home, Exercises }
 
 /**
  * Three tabs: past workouts by day under a week strip, by week, by month on a calendar or all at
- * once, the dashboard in the middle where the app opens, and the exercise library. Starting a workout offers an empty one or a template;
- * the templates have their own page, from the dashboard's top bar, as do the tools.
+ * once, the dashboard in the middle where the app opens, and the exercise library. Each has a
+ * large title under its icon buttons, and the tab bar at the bottom. Starting a workout offers an
+ * empty one or a template; the templates have their own page, from the dashboard's icons, as do the tools.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     state: HomeState,
@@ -119,41 +128,45 @@ fun HomeScreen(
     val day = picked ?: lastTrained
     val select = { date: LocalDate -> picked = date.coerceAtMost(today) }
     var range by rememberSaveable { mutableStateOf(initialRange) }
-    val period = when (range) {
-        HistoryRange.Week -> RangePeriod.Week(format.firstDayOfWeek)
-        HistoryRange.Month -> RangePeriod.Month
-        else -> null
-    }
+    val period = range.period(format.firstDayOfWeek)
     // Swiping to another week or month keeps the day on its last workout, so going back to Day lands on one.
-    val selectPeriod = { start: LocalDate ->
-        val until = period!!.plus(start, 1)
+    val selectPeriod = { shown: RangePeriod, start: LocalDate ->
+        val until = shown.plus(start, 1)
         select(trained.filter { it >= start && it < until }.maxOrNull() ?: start)
     }
     var pickingDate by rememberSaveable { mutableStateOf(false) }
     var starting by rememberSaveable { mutableStateOf(initiallyStarting) }
     val log = tab == HomeTab.Workouts
+    val fold = rememberFoldOnScroll()
+    LaunchedEffect(tab, range) { fold.expanded = true }
 
     BackHandler(enabled = log && picked != null) { picked = null }
 
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
-                TopAppBar(
-                    title = {
-                        Text(
-                            when {
-                                !log -> stringResource(R.string.app_title)
-                                range == HistoryRange.Week -> format.week(period!!.start(day), today)
-                                range == HistoryRange.All -> stringResource(R.string.tab_workouts)
-                                else -> format.month(day, today)
-                            },
-                        )
-                    },
-                    actions = {
+    val colors = MaterialTheme.colorScheme
+    val weekStart = today.with(TemporalAdjusters.previousOrSame(format.firstDayOfWeek))
+    val title = when (tab) {
+        HomeTab.Home -> stringResource(R.string.home_this_week)
+        HomeTab.Exercises -> stringResource(R.string.tab_exercises)
+        HomeTab.Workouts -> when (range) {
+            HistoryRange.Week -> format.week(period!!.start(day), today)
+            HistoryRange.All -> stringResource(R.string.tab_workouts)
+            else -> format.month(day, today)
+        }
+    }
+    val subtitle = when (tab) {
+        HomeTab.Home -> stringResource(R.string.history_week_range, format.shortDate(weekStart), format.shortDate(weekStart.plusDays(6)))
+        else -> null
+    }
+
+    // A surface, so text on the page takes the theme's colour.
+    Surface(modifier.fillMaxSize(), color = colors.background) {
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Column(Modifier.fillMaxSize().nestedScroll(fold.connection)) {
+                    LiftPageHeader(title, subtitle = subtitle) {
                         if (log && range != HistoryRange.All) {
                             val away = period?.let { it.start(day) != it.start(today) } ?: (day != today)
-                            if (away) {
+                            AnimatedVisibility(away, enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut() + scaleOut(targetScale = 0.9f)) {
                                 TextButton(onClick = { select(today) }) { Text(stringResource(R.string.date_today)) }
                             }
                             IconButton(onClick = { pickingDate = true }) {
@@ -171,108 +184,88 @@ fun HomeScreen(
                         IconButton(onClick = actions.openSettings) {
                             Icon(RangeIcons.Settings, contentDescription = stringResource(R.string.settings_title))
                         }
-                    },
-                )
-                if (log) {
-                    SingleChoiceSegmentedButtonRow(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = RangeSpace.gutter)
-                            .padding(bottom = RangeSpace.s2),
-                    ) {
-                        val labels = listOf(R.string.history_day, R.string.history_week, R.string.history_month, R.string.history_all)
-                        HistoryRange.entries.forEachIndexed { i, entry ->
-                            SegmentedButton(
-                                selected = range == entry,
-                                onClick = { range = entry },
-                                shape = SegmentedButtonDefaults.itemShape(i, HistoryRange.entries.size),
-                                label = { Text(stringResource(labels[i]), maxLines = 1) },
+                    }
+                    // Leaves room for the button over the end of the list.
+                    val contentPadding = PaddingValues(top = RangeSpace.s2, bottom = 104.dp)
+                    AnimatedContent(tab, transitionSpec = { RangeMotion.swap() }, label = "homeTab") { shown ->
+                        when (shown) {
+                            HomeTab.Workouts -> Column {
+                                val labels = listOf(R.string.history_day, R.string.history_week, R.string.history_month, R.string.history_all)
+                                RangeSegmentedControl(
+                                    options = labels.map { stringResource(it) },
+                                    selected = range.ordinal,
+                                    onSelect = { range = HistoryRange.entries[it] },
+                                    modifier = Modifier.padding(horizontal = RangeCardMargin).padding(top = RangeSpace.s4, bottom = RangeSpace.s1),
+                                )
+                                AnimatedContent(range, transitionSpec = { RangeMotion.swap() }, label = "historyRange") { shownRange ->
+                                    val shownPeriod = shownRange.period(format.firstDayOfWeek)
+                                    when (shownRange) {
+                                        HistoryRange.Day -> Column {
+                                            RangeWeekStrip(
+                                                selected = day,
+                                                today = today,
+                                                firstDayOfWeek = format.firstDayOfWeek,
+                                                onSelect = select,
+                                                label = format::weekdayShort,
+                                                describe = format::header,
+                                                marked = { it in trained },
+                                                modifier = Modifier.padding(top = RangeSpace.s3, bottom = RangeSpace.s1),
+                                                last = today,
+                                                // A log looks back: it's the days still to come that are grayed out.
+                                                faded = { it > today },
+                                            )
+                                            RangeDayPager(selected = day, onSelect = select, modifier = Modifier.fillMaxSize(), last = today) { page ->
+                                                DayLog(state, page, format, actions, contentPadding)
+                                            }
+                                        }
+                                        HistoryRange.Week -> RangePeriodPager(day, shownPeriod!!, { selectPeriod(shownPeriod, it) }, Modifier.fillMaxSize(), last = today) { start ->
+                                            WeekLog(state, start, format, actions, contentPadding)
+                                        }
+                                        HistoryRange.Month -> RangePeriodPager(day, shownPeriod!!, { selectPeriod(shownPeriod, it) }, Modifier.fillMaxSize(), last = today) { start ->
+                                            MonthLog(state, start, today, trained, format, actions, onOpenDay = {
+                                                select(it)
+                                                range = HistoryRange.Day
+                                            }, contentPadding)
+                                        }
+                                        HistoryRange.All -> AllLog(state, today, format, actions, contentPadding)
+                                    }
+                                }
+                            }
+                            HomeTab.Home -> Dashboard(state, now, format, contentPadding)
+                            HomeTab.Exercises -> ExerciseList(
+                                exercises = state.exercises,
+                                bests = state.bests,
+                                onClick = { actions.openExercise(it.id) },
+                                contentPadding = contentPadding,
+                                showEmpty = state.loaded,
                             )
                         }
                     }
                 }
-                if (log && range == HistoryRange.Day) {
-                    RangeWeekStrip(
-                        selected = day,
-                        today = today,
-                        firstDayOfWeek = format.firstDayOfWeek,
-                        onSelect = select,
-                        label = format::weekdayShort,
-                        describe = format::header,
-                        marked = { it in trained },
-                        modifier = Modifier.padding(bottom = RangeSpace.s2),
-                        last = today,
-                        // A log looks back: it's the days still to come that are grayed out.
-                        faded = { it > today },
-                    )
+                Box(Modifier.align(Alignment.BottomCenter).padding(bottom = RangeSpace.s4)) {
+                    AnimatedContent(tab == HomeTab.Exercises, transitionSpec = { RangeMotion.swap() }, label = "homeButton") { exercises ->
+                        if (exercises) {
+                            RangeFloatingButton(RangeIcons.Add, stringResource(R.string.exercise_new), onClick = actions.newExercise, expanded = fold.expanded)
+                        } else {
+                            val inProgress = state.inProgress
+                            RangeFloatingButton(
+                                if (inProgress != null) RangeIcons.PlayArrow else RangeIcons.FitnessCenter,
+                                stringResource(if (inProgress != null) R.string.workout_continue else R.string.workout_start),
+                                onClick = { inProgress?.let { actions.openWorkout(it.workout.id) } ?: run { starting = true } },
+                                expanded = fold.expanded,
+                            )
+                        }
+                    }
                 }
             }
-        },
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = tab == HomeTab.Workouts,
-                    onClick = { tab = HomeTab.Workouts },
-                    icon = { Icon(RangeIcons.History, contentDescription = null) },
-                    label = { Text(stringResource(R.string.tab_workouts)) },
-                )
-                NavigationBarItem(
-                    selected = tab == HomeTab.Home,
-                    onClick = { tab = HomeTab.Home },
-                    icon = { Icon(RangeIcons.Home, contentDescription = null) },
-                    label = { Text(stringResource(R.string.tab_home)) },
-                )
-                NavigationBarItem(
-                    selected = tab == HomeTab.Exercises,
-                    onClick = { tab = HomeTab.Exercises },
-                    icon = { Icon(RangeIcons.FitnessCenter, contentDescription = null) },
-                    label = { Text(stringResource(R.string.tab_exercises)) },
-                )
-            }
-        },
-        floatingActionButton = {
-            // The theme's main accent (wallpaper-based with Material You), not Material's paler default.
-            val container = MaterialTheme.colorScheme.primary
-            val content = MaterialTheme.colorScheme.onPrimary
-            when (tab) {
-                HomeTab.Workouts, HomeTab.Home -> ExtendedFloatingActionButton(
-                    text = { Text(stringResource(if (state.inProgress != null) R.string.workout_continue else R.string.workout_start)) },
-                    icon = { Icon(RangeIcons.FitnessCenter, contentDescription = null) },
-                    onClick = { state.inProgress?.let { actions.openWorkout(it.workout.id) } ?: run { starting = true } },
-                    containerColor = container,
-                    contentColor = content,
-                )
-                HomeTab.Exercises -> FloatingActionButton(onClick = actions.newExercise, containerColor = container, contentColor = content) {
-                    Icon(RangeIcons.Add, contentDescription = stringResource(R.string.exercise_new))
-                }
-            }
-        },
-    ) { padding ->
-        // Leaves room for the button over the end of the list.
-        val contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 96.dp)
-        when (tab) {
-            HomeTab.Workouts -> when (range) {
-                HistoryRange.Day -> RangeDayPager(selected = day, onSelect = select, modifier = Modifier.fillMaxSize(), last = today) { page ->
-                    DayLog(state, page, format, actions, contentPadding)
-                }
-                HistoryRange.Week -> RangePeriodPager(day, period!!, selectPeriod, Modifier.fillMaxSize(), last = today) { start ->
-                    WeekLog(state, start, format, actions, contentPadding)
-                }
-                HistoryRange.Month -> RangePeriodPager(day, period!!, selectPeriod, Modifier.fillMaxSize(), last = today) { start ->
-                    MonthLog(state, start, today, trained, format, actions, onOpenDay = {
-                        select(it)
-                        range = HistoryRange.Day
-                    }, contentPadding)
-                }
-                HistoryRange.All -> AllLog(state, today, format, actions, contentPadding)
-            }
-            HomeTab.Home -> Dashboard(state, now, format, contentPadding)
-            HomeTab.Exercises -> ExerciseList(
-                exercises = state.exercises,
-                bests = state.bests,
-                onClick = { actions.openExercise(it.id) },
-                contentPadding = contentPadding,
-                showEmpty = state.loaded,
+            LiftTabBar(
+                tabs = listOf(
+                    LiftTab(RangeIcons.History, stringResource(R.string.tab_workouts)),
+                    LiftTab(RangeIcons.Home, stringResource(R.string.tab_home)),
+                    LiftTab(RangeIcons.FitnessCenter, stringResource(R.string.tab_exercises)),
+                ),
+                selected = tab.ordinal,
+                onSelect = { tab = HomeTab.entries[it] },
             )
         }
     }
@@ -295,4 +288,11 @@ fun HomeScreen(
             last = today,
         )
     }
+}
+
+/** The pager's period for a range of the log, or null for Day and All, which page otherwise. */
+private fun HistoryRange.period(firstDayOfWeek: java.time.DayOfWeek): RangePeriod? = when (this) {
+    HistoryRange.Week -> RangePeriod.Week(firstDayOfWeek)
+    HistoryRange.Month -> RangePeriod.Month
+    else -> null
 }

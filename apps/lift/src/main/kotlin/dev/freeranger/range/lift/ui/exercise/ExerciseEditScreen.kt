@@ -1,6 +1,29 @@
 package dev.freeranger.range.lift.ui.exercise
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import dev.freeranger.range.lift.ui.common.LiftTextInset
+import dev.freeranger.range.lift.ui.common.LiftTopBar
+import dev.freeranger.range.ui.components.RangeCard
+import dev.freeranger.range.ui.components.RangeCardMargin
+import dev.freeranger.range.ui.components.RangeMainButton
+import dev.freeranger.range.ui.components.RangeSegmentedControl
+import dev.freeranger.range.ui.theme.RangeMotion
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -8,8 +31,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -17,21 +38,10 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -99,6 +108,7 @@ fun ExerciseEditScreen(
     var perSide by rememberSaveable { mutableStateOf(exercise?.perSide ?: false) }
     val focus = remember { FocusRequester() }
     val canSave = name.text.isNotBlank() && muscle != null
+    val nameLabel = stringResource(R.string.exercise_name)
 
     val save = {
         val typed = name.text.toString().trim()
@@ -114,80 +124,111 @@ fun ExerciseEditScreen(
         )
     }
 
+    val colors = MaterialTheme.colorScheme
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(if (exercise == null) R.string.exercise_new else R.string.exercise_edit_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onCancel) { Icon(RangeIcons.Close, contentDescription = stringResource(R.string.dialog_cancel)) }
-                },
-                actions = {
-                    TextButton(onClick = save, enabled = canSave) { Text(stringResource(R.string.exercise_save)) }
-                },
+        containerColor = colors.background,
+        topBar = { LiftTopBar(onBack = onCancel, backIcon = RangeIcons.Close, backDescription = stringResource(R.string.dialog_cancel)) },
+        bottomBar = {
+            RangeMainButton(
+                stringResource(R.string.exercise_save),
+                onClick = save,
+                enabled = canSave,
+                icon = RangeIcons.Check,
+                modifier = Modifier
+                    .background(colors.background)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = RangeCardMargin, vertical = RangeSpace.s4),
             )
         },
     ) { padding ->
         Column(
             Modifier
                 .padding(padding)
-                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = RangeSpace.s6),
         ) {
-            OutlinedTextField(
+            // The name is the page's title, typed where it shows.
+            BasicTextField(
                 state = name,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s2)
-                    .focusRequester(focus),
-                label = { Text(stringResource(R.string.exercise_name)) },
+                    .padding(horizontal = LiftTextInset)
+                    .focusRequester(focus)
+                    .semantics { contentDescription = nameLabel },
+                textStyle = MaterialTheme.typography.headlineMedium.copy(color = colors.onSurface),
+                cursorBrush = SolidColor(colors.primary),
                 lineLimits = TextFieldLineLimits.SingleLine,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                decorator = { field ->
+                    if (name.text.isEmpty()) {
+                        Text(nameLabel, style = MaterialTheme.typography.headlineMedium, color = colors.outline)
+                    }
+                    field()
+                },
             )
 
             RangeSectionHeader(stringResource(R.string.exercise_muscle))
             FlowRow(
-                modifier = Modifier.padding(horizontal = RangeSpace.gutter),
+                modifier = Modifier.padding(horizontal = RangeCardMargin),
                 horizontalArrangement = Arrangement.spacedBy(RangeSpace.s2),
             ) {
                 Muscle.entries.forEach {
-                    FilterChip(selected = muscle == it, onClick = { muscle = it }, label = { Text(format.muscle(it)) })
+                    FilterChip(
+                        selected = muscle == it,
+                        onClick = { muscle = it },
+                        label = { Text(format.muscle(it)) },
+                        shape = MaterialTheme.shapes.medium,
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = colors.surfaceContainer,
+                            selectedContainerColor = colors.primary,
+                            selectedLabelColor = colors.onPrimary,
+                        ),
+                        border = null,
+                    )
                 }
             }
 
             RangeSectionHeader(stringResource(R.string.exercise_measure))
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = RangeSpace.gutter)) {
-                Measure.entries.forEachIndexed { i, it ->
-                    SegmentedButton(
-                        selected = measure == it,
-                        onClick = { measure = it },
-                        shape = SegmentedButtonDefaults.itemShape(i, Measure.entries.size),
-                        label = { Text(format.measure(it)) },
-                    )
-                }
-            }
+            RangeSegmentedControl(
+                options = Measure.entries.map { format.measure(it) },
+                selected = measure.ordinal,
+                onSelect = { measure = Measure.entries[it] },
+                modifier = Modifier.padding(horizontal = RangeCardMargin),
+            )
 
             RangeSectionHeader(stringResource(R.string.exercise_load))
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = RangeSpace.gutter)) {
-                Load.entries.forEachIndexed { i, it ->
-                    SegmentedButton(
-                        selected = load == it,
-                        onClick = { load = it },
-                        shape = SegmentedButtonDefaults.itemShape(i, Load.entries.size),
-                        label = { Text(format.load(it)) },
-                    )
-                }
+            RangeSegmentedControl(
+                options = Load.entries.map { format.load(it) },
+                selected = load.ordinal,
+                onSelect = { load = Load.entries[it] },
+                modifier = Modifier.padding(horizontal = RangeCardMargin),
+            )
+            AnimatedVisibility(
+                load == Load.Bodyweight,
+                enter = expandVertically(RangeMotion.grow()) + fadeIn(),
+                exit = shrinkVertically(RangeMotion.grow()) + fadeOut(),
+            ) {
+                Hint(stringResource(R.string.load_bodyweight_hint))
             }
-            if (load == Load.Bodyweight) Hint(stringResource(R.string.load_bodyweight_hint))
 
             RangeSectionHeader(stringResource(R.string.exercise_more))
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.exercise_each_side)) },
-                supportingContent = { Text(stringResource(R.string.exercise_each_side_hint)) },
-                trailingContent = { Switch(checked = perSide, onCheckedChange = null) },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier.toggleable(value = perSide, role = Role.Switch) { perSide = it },
-            )
+            RangeCard {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .toggleable(value = perSide, role = Role.Switch) { perSide = it }
+                        .padding(horizontal = RangeSpace.s4, vertical = RangeSpace.s3),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = RangeSpace.s3)) {
+                        Text(stringResource(R.string.exercise_each_side), style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(R.string.exercise_each_side_hint), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    }
+                    Switch(checked = perSide, onCheckedChange = null)
+                }
+            }
         }
     }
 
@@ -199,8 +240,8 @@ fun ExerciseEditScreen(
 private fun Hint(text: String) {
     Text(
         text,
-        modifier = Modifier.padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s2),
-        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(horizontal = LiftTextInset).padding(top = RangeSpace.s2),
+        style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }

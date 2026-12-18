@@ -1,6 +1,28 @@
 package dev.freeranger.range.lift.ui.workout
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import dev.freeranger.range.lift.ui.common.LiftTitle
+import dev.freeranger.range.lift.ui.common.LiftTopBar
+import dev.freeranger.range.lift.ui.common.liftCard
+import dev.freeranger.range.ui.components.RangeCard
+import dev.freeranger.range.ui.components.RangeCardDivider
+import dev.freeranger.range.ui.components.RangeCardMargin
+import dev.freeranger.range.ui.components.RangeMainButton
+import dev.freeranger.range.ui.components.rangeCardItem
+import dev.freeranger.range.ui.theme.RangeMotion
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -169,24 +191,18 @@ fun SummaryScreen(
     DisposableEffect(Unit) { onDispose { saveNotes(notes.text.toString()) } }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.summary_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onDone) { Icon(RangeIcons.Close, contentDescription = stringResource(R.string.summary_done)) }
-                },
-            )
-        },
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { LiftTopBar(onBack = onDone, backIcon = RangeIcons.Close, backDescription = stringResource(R.string.summary_done)) },
         bottomBar = {
-            Surface {
-                Button(
-                    onClick = onDone,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s3),
-                ) { Text(stringResource(R.string.summary_done)) }
-            }
+            RangeMainButton(
+                stringResource(R.string.summary_done),
+                onClick = onDone,
+                modifier = Modifier
+                    .background(MaterialTheme.colorScheme.background)
+                    .navigationBarsPadding()
+                    .padding(horizontal = RangeCardMargin, vertical = RangeSpace.s4),
+                icon = RangeIcons.Check,
+            )
         },
     ) { padding ->
         LazyColumn(
@@ -194,38 +210,31 @@ fun SummaryScreen(
             contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + RangeSpace.s4),
         ) {
             item(key = "hero") {
-                Column(Modifier.padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s2)) {
-                    Text(
-                        format.duration(workout.startedAt, workout.finishedAt ?: now),
-                        style = MaterialTheme.typography.displaySmall,
-                    )
-                    Text(
-                        format.labelled(format.name(workout), pluralStringResource(R.plurals.summary_week, weekWorkouts, weekWorkouts)),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                LiftTitle(
+                    stringResource(R.string.summary_title),
+                    format.labelled(format.name(workout), pluralStringResource(R.plurals.summary_week, weekWorkouts, weekWorkouts)),
+                    modifier = Modifier.padding(bottom = RangeSpace.s6),
+                )
+            }
+            item(key = "stats") {
+                StatsCard(
+                    listOf(
+                        Stat(stringResource(R.string.stat_duration), format.duration(workout.startedAt, workout.finishedAt ?: now)),
+                        Stat(stringResource(R.string.stat_sets), log.doneSets.size.toString()),
+                        Stat(stringResource(R.string.stat_volume), format.volume(log.volume)),
+                    ),
+                )
             }
             item(key = "times") { Times(workout.startedAt, workout.finishedAt ?: now, today, format, onTimes) }
-            item(key = "stats") {
-                StatsCard {
-                    Stat(stringResource(R.string.stat_sets), log.doneSets.size.toString())
-                    Stat(stringResource(R.string.stat_volume), format.volume(log.volume))
-                }
-            }
             if (state.records.isNotEmpty()) {
                 item(key = "records header") { RangeSectionHeader(stringResource(R.string.summary_records)) }
-                items(state.records, key = { "record ${it.exercise.id} ${it.metric}" }) { record -> RecordRow(record, format) }
+                itemsIndexed(state.records, key = { _, it -> "record ${it.exercise.id} ${it.metric}" }) { index, record ->
+                    RecordRow(record, format, Modifier.rangeCardItem(index, state.records.size, 52.dp))
+                }
             }
             item(key = "notes") {
                 RangeSectionHeader(stringResource(R.string.workout_notes))
-                OutlinedTextField(
-                    state = notes,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = RangeSpace.gutter),
-                    placeholder = { Text(stringResource(R.string.workout_notes_placeholder)) },
-                    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                )
+                NotesField(notes)
             }
             item(key = "template") {
                 TemplateChoice(state, log, format, updated, onSave = { saving = true }, onUpdate = {
@@ -248,47 +257,101 @@ fun SummaryScreen(
     }
 }
 
-/** Save the workout as a template, or bring the template it came from up to date with it. */
+/** The workout's notes, written straight onto a card. */
+@Composable
+private fun NotesField(notes: TextFieldState) {
+    val colors = MaterialTheme.colorScheme
+    BasicTextField(
+        state = notes,
+        modifier = Modifier.liftCard().padding(RangeSpace.s4),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+        cursorBrush = SolidColor(colors.primary),
+        lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        decorator = { field ->
+            if (notes.text.isEmpty()) {
+                Text(stringResource(R.string.workout_notes_placeholder), style = MaterialTheme.typography.bodyLarge, color = colors.outline)
+            }
+            field()
+        },
+    )
+}
+
+/** Save the workout as a template, or bring the template it came from up to date with it; once done, says so. */
 @Composable
 private fun TemplateChoice(state: SummaryState, log: WorkoutLog, format: LiftFormat, updated: Boolean, onSave: () -> Unit, onUpdate: (Long) -> Unit) {
     val template = state.template
-    Column(
-        Modifier.padding(horizontal = RangeSpace.gutter).padding(top = RangeSpace.s6),
-        verticalArrangement = Arrangement.spacedBy(RangeSpace.s2),
-    ) {
-        when {
-            template == null -> OutlinedButton(onClick = onSave, modifier = Modifier.fillMaxWidth()) {
-                Icon(RangeIcons.BookmarkAdd, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.template_save))
-            }
-            template.matches(log) -> Done(stringResource(if (updated) R.string.template_updated else R.string.template_saved))
-            else -> OutlinedButton(onClick = { onUpdate(template.template.id) }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.template_update, template.template.name.ifEmpty { format.name(log.workout) }))
+    val choice = when {
+        template == null -> TemplateChoiceState.Save
+        template.matches(log) -> TemplateChoiceState.Done
+        else -> TemplateChoiceState.Update
+    }
+    AnimatedContent(choice, Modifier.padding(top = RangeSpace.s3), transitionSpec = { RangeMotion.swap() }, label = "templateChoice") { shown ->
+        Row(
+            Modifier
+                .liftCard()
+                .then(
+                    when (shown) {
+                        TemplateChoiceState.Save -> Modifier.clickable(role = Role.Button, onClick = onSave)
+                        TemplateChoiceState.Update -> Modifier.clickable(role = Role.Button) { template?.let { onUpdate(it.template.id) } }
+                        TemplateChoiceState.Done -> Modifier
+                    },
+                )
+                .heightIn(min = 56.dp)
+                .padding(horizontal = RangeSpace.s4),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            val colors = MaterialTheme.colorScheme
+            when (shown) {
+                TemplateChoiceState.Done -> {
+                    Icon(RangeIcons.CheckCircle, contentDescription = null, tint = colors.primary, modifier = Modifier.size(22.dp))
+                    Text(stringResource(if (updated) R.string.template_updated else R.string.template_saved), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                }
+                else -> {
+                    Icon(if (shown == TemplateChoiceState.Save) RangeIcons.BookmarkAdd else RangeIcons.Bookmarks, contentDescription = null, tint = colors.primary, modifier = Modifier.size(22.dp))
+                    Text(
+                        if (shown == TemplateChoiceState.Save) {
+                            stringResource(R.string.template_save)
+                        } else {
+                            stringResource(R.string.template_update, template?.template?.name?.ifEmpty { format.name(log.workout) }.orEmpty())
+                        },
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
 }
 
-@Composable
-private fun Done(text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(RangeIcons.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-        Text(text, modifier = Modifier.padding(start = RangeSpace.s2), style = MaterialTheme.typography.bodyMedium)
-    }
-}
+private enum class TemplateChoiceState { Save, Update, Done }
 
 /** "Bench press · Estimated 1RM, was 98 kg" and the new record. */
 @Composable
-private fun RecordRow(record: Record, format: LiftFormat) {
+private fun RecordRow(record: Record, format: LiftFormat, modifier: Modifier = Modifier) {
     val was = record.previous?.let { stringResource(R.string.summary_records_was, format.metric(record.metric, it)) }
-    ListItem(
-        leadingContent = { Icon(RangeIcons.EmojiEvents, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary) },
-        headlineContent = { Text(format.name(record.exercise)) },
-        supportingContent = { Text(listOfNotNull(stringResource(record.metric.title), was).joinToString(", ")) },
-        trailingContent = { Text(format.metric(record.metric, record.value), style = MaterialTheme.typography.titleMedium) },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-    )
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = RangeSpace.s4, vertical = RangeSpace.s2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(RangeIcons.EmojiEvents, contentDescription = null, tint = colors.primary, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f).padding(start = 14.dp, end = RangeSpace.s3)) {
+            Text(format.name(record.exercise), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(stringResource(record.metric.title), was).joinToString(", "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(format.metric(record.metric, record.value), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
+    }
 }
 
 enum class TimeField { StartDate, StartTime, EndDate, EndTime }
@@ -306,9 +369,10 @@ private fun Times(startedAt: Instant, finishedAt: Instant, today: LocalDate, for
     fun newStart(at: ZonedDateTime) = at.toInstant().let { onTimes(it, if (it > finishedAt) it + length else finishedAt) }
     fun newEnd(at: ZonedDateTime) = at.toInstant().let { onTimes(if (it < startedAt) it - length else startedAt, it) }
 
-    Column(Modifier.padding(horizontal = RangeSpace.gutter - RangeSpace.s3)) {
-        TimeRow(stringResource(R.string.summary_started), format.day(startedAt, today), format.time(startedAt), { picking = TimeField.StartDate }, { picking = TimeField.StartTime })
-        TimeRow(stringResource(R.string.summary_ended), format.day(finishedAt, today), format.time(finishedAt), { picking = TimeField.EndDate }, { picking = TimeField.EndTime })
+    RangeCard(Modifier.padding(top = RangeSpace.s3)) {
+        TimeRow(RangeIcons.PlayArrow, stringResource(R.string.summary_started), format.day(startedAt, today), format.time(startedAt), { picking = TimeField.StartDate }, { picking = TimeField.StartTime })
+        RangeCardDivider(inset = 52.dp)
+        TimeRow(RangeIcons.CheckCircle, stringResource(R.string.summary_ended), format.day(finishedAt, today), format.time(finishedAt), { picking = TimeField.EndDate }, { picking = TimeField.EndTime })
     }
 
     val close = { picking = null }
@@ -349,16 +413,42 @@ private fun Times(startedAt: Instant, finishedAt: Instant, today: LocalDate, for
     }
 }
 
+/** When the workout started or ended: its day and time, each a field that opens a picker. */
 @Composable
-private fun TimeRow(label: String, day: String, time: String, onDay: () -> Unit, onTime: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun TimeRow(icon: ImageVector, label: String, day: String, time: String, onDay: () -> Unit, onTime: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = RangeSpace.s4, end = RangeSpace.s2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
         Text(
             label,
-            modifier = Modifier.weight(1f).padding(start = RangeSpace.s3),
+            modifier = Modifier.weight(1f).padding(start = 14.dp),
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
-        TextButton(onClick = onDay) { Text(day) }
-        TextButton(onClick = onTime) { Text(time, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")) }
+        TimeField(day, onDay)
+        TimeField(time, onTime)
+    }
+}
+
+/** A day or time in a raised grey field, opening its picker. */
+@Composable
+private fun TimeField(text: String, onClick: () -> Unit) {
+    AnimatedContent(text, transitionSpec = { RangeMotion.roll(up = true) { it / 3 } using SizeTransform(clip = false) }, label = "timeField") { shown ->
+        Text(
+            shown,
+            modifier = Modifier
+                .padding(horizontal = 2.dp)
+                .heightIn(min = 44.dp)
+                .padding(vertical = 4.dp)
+                .clip(MaterialTheme.shapes.small)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+            maxLines = 1,
+        )
     }
 }
