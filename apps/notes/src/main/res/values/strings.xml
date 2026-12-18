@@ -9,7 +9,6 @@
     <string name="action_more">More options</string>
     <string name="action_undo">Undo</string>
     <string name="settings_title">Settings</string>
-    <string name="date_yesterday">Yesterday</string>
 
     <!-- List -->
     <string name="notes_search">Search notes</string>
@@ -37,6 +36,7 @@
     <string name="note_hide_checkboxes">Hide checkboxes</string>
     <string name="note_delete">Delete</string>
     <string name="note_edited">Edited %1$s</string>
+    <string name="note_edited_yesterday">Edited yesterday</string>
     <string name="format_heading">Heading</string>
     <string name="format_bold">Bold</string>
     <string name="format_italic">Italic</string>

@@ -6,7 +6,6 @@
     <string name="action_more">Fler alternativ</string>
     <string name="action_undo">Ångra</string>
     <string name="settings_title">Inställningar</string>
-    <string name="date_yesterday">Igår</string>
 
     <string name="notes_search">Sök anteckningar</string>
     <string name="notes_clear_search">Rensa sökningen</string>
@@ -32,6 +31,7 @@
     <string name="note_hide_checkboxes">Dölj kryssrutor</string>
     <string name="note_delete">Radera</string>
     <string name="note_edited">Ändrad %1$s</string>
+    <string name="note_edited_yesterday">Ändrad igår</string>
     <string name="format_heading">Rubrik</string>
     <string name="format_bold">Fet</string>
     <string name="format_italic">Kursiv</string>

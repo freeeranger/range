@@ -29,13 +29,14 @@ class NoteFormat(context: Context) {
     private val dateFormat = pattern("dMMM")
     private val yearFormat = pattern("dMMMy")
 
-    /** "Edited 10:42" today, "Edited Yesterday", "Edited 23 Oct", or with the year when it isn't this one. */
+    /** "Edited 10:42" today, "Edited yesterday", "Edited 23 Oct", or with the year when it isn't this one. */
     fun edited(at: Instant, today: LocalDate): String {
         val time = at.atZone(zone)
         val day = time.toLocalDate()
+        // Yesterday has its own sentence: mid-sentence it's lower case in both languages.
+        if (day == today.minusDays(1)) return res.getString(R.string.note_edited_yesterday)
         val text = when {
             day == today -> time.format(timeFormat)
-            day == today.minusDays(1) -> res.getString(R.string.date_yesterday)
             day.year == today.year -> time.format(dateFormat)
             else -> time.format(yearFormat)
         }
