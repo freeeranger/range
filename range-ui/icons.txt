@@ -1,67 +1,80 @@
-# Material Symbols (Rounded) available to every Range app: https://fonts.google.com/icons
-# Use the symbol's name as written on that page. After editing, run: python3 -I scripts/icons.py
-add
-arrow_back
-bookmark_add
-bookmarks
-brightness_6
-calculate
-calendar_month
-calendar_today
-check
-check_circle
-close
-dark_mode
-delete
-description
-drag_indicator
-edit
-edit_note
-emoji_events
-expand_more
-fitness_center
-handyman
-history
-home
-info
-light_mode
-more_vert
-notifications
-palette
-play_arrow
-remove
-repeat
-save
-schedule
-search
-settings
-settings_backup_restore
-skip_next
-sticky_note_2
-swap_horiz
-timer
-translate
-keep
-format_bold
-format_italic
-format_h1
-format_list_bulleted
-checklist
-share
-check_box
-check_box_outline_blank
-lock
-lock_open
-add_photo_alternate
-remove_done
-delete_sweep
-backspace
-dialpad
-content_copy
-expand_less
-keyboard
-currency_exchange
-system_update
-download
-chevron_left
-chevron_right
+# Hugeicons (free Stroke Rounded set, MIT) available to every Range app: https://hugeicons.com/icons
+# Each line is "name Icon": the name RangeIcons uses (snake_case, becomes PascalCase in Kotlin),
+# then the Hugeicons icon without its "Icon" suffix, e.g. "arrow_back ArrowLeft01".
+# Lines starting with @ write an Android vector drawable instead, for notifications or
+# launcher shortcuts (a file ending in _foreground.xml):
+# "@path/to/drawable.xml Icon". After editing, run: python3 -I scripts/icons.py
+add Add01
+add_photo_alternate ImageAdd01
+arrow_back ArrowLeft01
+backspace ArrowLeft04
+bookmark_add BookmarkAdd01
+bookmarks Bookmark01
+brightness_6 Contrast
+calculate Calculator01
+calendar_month Calendar03
+calendar_today Calendar01
+check Tick02
+check_box CheckmarkSquare02
+check_box_outline_blank Stop
+check_circle CheckmarkCircle02
+checklist CheckList
+chevron_left ArrowLeft01
+chevron_right ArrowRight01
+close Cancel01
+content_copy Copy01
+currency_exchange Exchange01
+dark_mode Moon02
+delete Delete02
+delete_sweep Clean
+description File01
+dialpad DialpadSquare01
+download Download01
+drag_indicator DragDropVertical
+edit PencilEdit02
+edit_note NoteEdit
+emoji_events Champion
+expand_less ArrowUp01
+expand_more ArrowDown01
+fire Fire
+fitness_center Dumbbell01
+format_bold TextBold
+format_h1 Heading01
+format_italic TextItalic
+format_list_bulleted LeftToRightListBullet
+handyman Wrench01
+history History
+home Home01
+info InformationCircle
+keep Pin
+keyboard Keyboard
+light_mode Sun03
+lock Lock
+lock_open LockOpen
+more_horiz MoreHorizontal
+more_vert MoreVertical
+notifications Notification01
+palette Palette
+play_arrow Play
+remove MinusSign
+remove_done TaskRemove01
+repeat Repeat
+save FloppyDisk
+schedule Clock01
+search Search01
+settings Settings02
+settings_backup_restore DatabaseRestore
+share Share08
+skip_next Next
+sticky_note_2 StickyNote01
+swap_horiz ArrowDataTransferHorizontal
+system_update SystemUpdate01
+timer Timer02
+today Task01
+translate Translate
+@apps/tasks/src/main/res/drawable/ic_check.xml Tick02
+@apps/tasks/src/main/res/drawable/ic_notification.xml CheckmarkCircle02
+@apps/lift/src/main/res/drawable/ic_notification.xml Timer02
+@range-ui/src/github/res/drawable/range_ic_update.xml Download01
+@apps/notes/src/main/res/drawable/ic_shortcut_note_foreground.xml NoteEdit
+@apps/notes/src/main/res/drawable/ic_shortcut_checklist_foreground.xml CheckList
