@@ -9,7 +9,7 @@ Range is a set of small Android apps that share one design and one UI library. T
 | Range Notes | Notes and checklists in the style of Google Keep, with pins, search and light formatting | In development |
 | Range Calculator | A keypad calculator whose history is a Numi-style sheet: words, names, units, currencies and dates | In development |
 
-Each app takes its colours from your wallpaper with Material You and has light, dark and pure black themes. The apps come in English and Swedish and need Android 12 or newer.
+Each app has its own accent on neutral greys, in light, dark and pure black (Material You is optional). The apps come in English and Swedish and need Android 12 or newer.
 
 ## Repository layout
 
@@ -24,7 +24,7 @@ Every app lives in this repository and uses the same UI library and build setup.
 | `range-ui/` | The shared UI: theme, components, icons, and the Settings, About and licence screens |
 | `build-logic/` | Gradle convention plugins with the build settings every app shares |
 | `gradle/libs.versions.toml` | Dependency versions |
-| `scripts/icons.py` | Regenerates the Material Symbols icons listed in `range-ui/icons.txt` |
+| `scripts/icons.py` | Regenerates the Hugeicons icons listed in `range-ui/icons.txt` |
 
 The apps use Kotlin, Jetpack Compose with Material 3, Navigation 3 and Room.
 
