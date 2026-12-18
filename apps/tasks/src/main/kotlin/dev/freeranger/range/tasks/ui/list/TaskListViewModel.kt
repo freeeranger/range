@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -48,8 +49,10 @@ class TaskListViewModel(private val repository: TaskRepository) : ViewModel() {
      * Ticks off once, or from a past [day]'s page, for that day: the task's own tick if it's still
      * on that day, otherwise the day is logged as done after all.
      */
-    fun check(id: Long, day: LocalDate? = null) {
+    fun check(id: Long, day: LocalDate? = null, finishes: Boolean = false) {
         viewModelScope.launch {
+            // Long enough for the box to fill before the row moves away.
+            if (finishes) delay(FINISH_PAUSE_MS)
             val task = repository.get(id) ?: return@launch
             if (day != null && (task.isCompleted || task.dueDate != day)) {
                 repository.backfill(id, day)?.let { ticks.send(Ticked(task, task, it)) }
@@ -89,3 +92,5 @@ class TaskListViewModel(private val repository: TaskRepository) : ViewModel() {
         viewModelScope.launch { repository.restore(deleted) }
     }
 }
+
+private const val FINISH_PAUSE_MS = 420L

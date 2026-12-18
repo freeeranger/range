@@ -1,5 +1,15 @@
 package dev.freeranger.range.tasks.ui.detail
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,16 +45,15 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
@@ -77,12 +86,14 @@ import dev.freeranger.range.ui.components.RangeCardMargin
 import dev.freeranger.range.ui.components.RangeMainButton
 import dev.freeranger.range.ui.components.RangePropertyRow
 import dev.freeranger.range.ui.icons.RangeIcons
+import dev.freeranger.range.ui.theme.RangeMotion
+import dev.freeranger.range.ui.theme.RangeMotion.rollBy
 import dev.freeranger.range.ui.theme.RangeSpace
+import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
-import java.time.LocalDate
-import java.time.LocalDateTime
 
 @Composable
 fun TaskDetailRoute(id: Long, onBack: () -> Unit, onDelete: () -> Unit, onOpenHistory: () -> Unit) {
@@ -214,10 +225,12 @@ fun TaskDetailScreen(
                         textAlign = TextAlign.Center,
                     )
                 }
-                if (done) {
-                    RangeMainButton(stringResource(R.string.detail_mark_not_done), onClick = actions.reopen, outlined = true)
-                } else {
-                    RangeMainButton(stringResource(R.string.detail_mark_done), onClick = actions.check, icon = RangeIcons.Check, enabled = canCheck)
+                AnimatedContent(done, transitionSpec = { RangeMotion.swap() }, label = "mainButton") { isDone ->
+                    if (isDone) {
+                        RangeMainButton(stringResource(R.string.detail_mark_not_done), onClick = actions.reopen, outlined = true)
+                    } else {
+                        RangeMainButton(stringResource(R.string.detail_mark_done), onClick = actions.check, icon = RangeIcons.Check, enabled = canCheck)
+                    }
                 }
             }
         },
@@ -229,11 +242,12 @@ fun TaskDetailScreen(
                 .verticalScroll(rememberScrollState()),
         ) {
             val textPadding = Modifier.fillMaxWidth().padding(horizontal = RangeSpace.s4 + 2.dp)
+            val titleColor by animateColorAsState(if (done) colors.onSurfaceVariant else colors.onSurface, label = "titleColor")
             BasicTextField(
                 state = title,
                 modifier = textPadding.padding(top = RangeSpace.s1),
                 textStyle = MaterialTheme.typography.headlineMedium.copy(
-                    color = if (done) colors.onSurfaceVariant else colors.onSurface,
+                    color = titleColor,
                     textDecoration = if (done) TextDecoration.LineThrough else null,
                 ),
                 cursorBrush = SolidColor(colors.primary),
@@ -279,33 +293,40 @@ fun TaskDetailScreen(
                     onClick = { editingSchedule = true },
                 )
             }
-            if (task.steps > 1 && !done) {
+            AnimatedVisibility(
+                task.steps > 1 && !done,
+                enter = expandVertically(RangeMotion.grow()) + fadeIn(),
+                exit = shrinkVertically(RangeMotion.grow()) + fadeOut(),
+            ) {
+              Column {
                 Spacer(Modifier.height(RangeSpace.s3))
                 RangeCard {
                     Column(Modifier.padding(start = RangeSpace.s4, end = RangeSpace.s2, top = RangeSpace.s1, bottom = RangeSpace.s4)) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 44.dp)) {
-                            Text(
-                                stringResource(R.string.detail_progress, task.doneCount, task.steps),
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.weight(1f),
-                            )
+                            AnimatedContent(task.doneCount, Modifier.weight(1f), transitionSpec = { rollBy() }, label = "progress") { count ->
+                                Text(stringResource(R.string.detail_progress, count, task.steps), style = MaterialTheme.typography.bodyLarge)
+                            }
                             if (task.doneCount > 0) {
                                 TextButton(onClick = actions.uncheck) { Text(stringResource(R.string.snackbar_undo)) }
                             }
                         }
                         Row(Modifier.padding(end = RangeSpace.s2).clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             repeat(task.steps) { step ->
+                                // Each bar fills from the left as its tick comes in.
+                                val fill by animateFloatAsState(if (step < task.doneCount) 1f else 0f, RangeMotion.grow(), label = "step")
                                 Box(
                                     Modifier
                                         .weight(1f)
                                         .height(8.dp)
                                         .clip(RoundedCornerShape(4.dp))
-                                        .background(if (step < task.doneCount) colors.primary else colors.surfaceContainerHigh),
+                                        .background(colors.surfaceContainerHigh)
+                                        .drawBehind { drawRect(colors.primary, size = size.copy(width = size.width * fill)) },
                                 )
                             }
                         }
                     }
                 }
+              }
             }
             if (task.repeat != null) {
                 Spacer(Modifier.height(RangeSpace.s3))

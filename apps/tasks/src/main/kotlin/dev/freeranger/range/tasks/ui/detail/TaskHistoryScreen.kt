@@ -1,5 +1,9 @@
 package dev.freeranger.range.tasks.ui.detail
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,13 +32,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,6 +79,7 @@ import dev.freeranger.range.ui.components.RangePeriodPager
 import dev.freeranger.range.ui.components.RangeSegmentedControl
 import dev.freeranger.range.ui.components.rangeSelectionFrame
 import dev.freeranger.range.ui.icons.RangeIcons
+import dev.freeranger.range.ui.theme.RangeMotion
 import dev.freeranger.range.ui.theme.RangeSpace
 import java.text.NumberFormat
 import java.time.DayOfWeek
@@ -232,24 +233,30 @@ fun TaskHistoryScreen(
                 IconButton(onClick = { go(-1) }, enabled = start > first) {
                     Icon(RangeIcons.ChevronLeft, contentDescription = stringResource(R.string.history_previous))
                 }
-                Text(
+                AnimatedContent(
                     when (view) {
                         HistoryView.Week -> format.span(start, end, today)
                         HistoryView.Month -> format.month(start, today)
                         HistoryView.Year -> start.year.toString()
                     },
                     modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
-                )
+                    transitionSpec = { RangeMotion.roll(up = true) { it / 3 } },
+                    contentAlignment = Alignment.Center,
+                    label = "periodTitle",
+                ) { title ->
+                    Text(title, modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                }
                 IconButton(onClick = { go(1) }, enabled = end < today) {
                     Icon(RangeIcons.ChevronRight, contentDescription = stringResource(R.string.history_next))
                 }
             }
-            // A pager per view: each keeps its own pages.
-            key(view) {
-                RangePeriodPager(start, period, onSelect = { selected = it }, first = first, last = today) { page ->
-                    when (view) {
+            // A pager per view, each with its own pages, giving way to the next when the view changes.
+            AnimatedContent(view, transitionSpec = { RangeMotion.swap() using SizeTransform(clip = false) }, label = "historyView") { shown ->
+                val shownPeriod = shown.period(format.firstDayOfWeek)
+                val shownFirst = shownPeriod.start(history.first)
+                val shownStart = shownPeriod.start(selected).coerceIn(shownFirst, shownPeriod.start(today))
+                RangePeriodPager(shownStart, shownPeriod, onSelect = { selected = it }, first = shownFirst, last = today) { page ->
+                    when (shown) {
                         HistoryView.Week -> WeekPage(page, history, today, format, onOpenDay)
                         HistoryView.Month -> RangeMonthGrid(page, format.firstDayOfWeek, label = format::weekdayShort) { day ->
                             HistoryDay(day, history.mark(day), today, format, onOpen = { onOpenDay(day) }.takeIf { day <= today })
@@ -302,7 +309,9 @@ private fun rateLabel(view: HistoryView, start: LocalDate, today: LocalDate, for
 @Composable
 private fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier.padding(horizontal = RangeSpace.s3 + 2.dp, vertical = RangeSpace.s3).semantics(mergeDescendants = true) {}) {
-        Text(value, style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"), maxLines = 1)
+        AnimatedContent(value, transitionSpec = { RangeMotion.roll(up = true) }, label = "stat") { shown ->
+            Text(shown, style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"), maxLines = 1)
+        }
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }

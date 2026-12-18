@@ -1,7 +1,16 @@
 package dev.freeranger.range.tasks.ui.list
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,10 +29,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -42,7 +53,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -66,13 +81,13 @@ import dev.freeranger.range.ui.components.RangeCheckbox
 import dev.freeranger.range.ui.components.RangeDatePickerDialog
 import dev.freeranger.range.ui.components.RangeDayPager
 import dev.freeranger.range.ui.components.RangeDays
-import dev.freeranger.range.ui.components.RangeFloatingToolbar
+import dev.freeranger.range.ui.components.RangeFloatingButton
 import dev.freeranger.range.ui.components.RangeSectionHeader
-import dev.freeranger.range.ui.components.RangeToolbarAction
-import dev.freeranger.range.ui.components.RangeToolbarItem
 import dev.freeranger.range.ui.components.RangeWeekStrip
 import dev.freeranger.range.ui.components.rangeCardItem
 import dev.freeranger.range.ui.icons.RangeIcons
+import dev.freeranger.range.ui.theme.RangeMotion
+import dev.freeranger.range.ui.theme.RangeMotion.rollBy
 import dev.freeranger.range.ui.theme.RangeSpace
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -148,8 +163,11 @@ fun TaskListRoute(
 /** Everything the list can ask for, so the screen takes one parameter instead of six. */
 data class TaskListActions(
     val add: (title: String, details: String, schedule: Schedule?) -> Unit = { _, _, _ -> },
-    /** Ticks off once; from a past day's page, for that [day]. */
-    val check: (id: Long, day: LocalDate?) -> Unit = { _, _ -> },
+    /**
+     * Ticks off once; from a past day's page, for that [day]. A tick that [finishes] the task waits
+     * a moment, so its row can show it before moving on.
+     */
+    val check: (id: Long, day: LocalDate?, finishes: Boolean) -> Unit = { _, _, _ -> },
     val reopen: (id: Long) -> Unit = {},
     val open: (id: Long) -> Unit = {},
     val openSettings: () -> Unit = {},
@@ -198,6 +216,18 @@ fun TaskListScreen(
 
     BackHandler(enabled = day != today) { picked = null }
 
+    // The + button folds to its icon while the list scrolls on, and opens again going back up.
+    var buttonExpanded by remember { mutableStateOf(true) }
+    val scrolling = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -1f) buttonExpanded = false else if (available.y > 1f) buttonExpanded = true
+                return Offset.Zero
+            }
+        }
+    }
+    LaunchedEffect(day) { buttonExpanded = true }
+
     val colors = MaterialTheme.colorScheme
     // A surface, so text on the page takes the theme's colour.
     Surface(modifier.fillMaxSize(), color = colors.background) {
@@ -208,21 +238,32 @@ fun TaskListScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Spacer(Modifier.weight(1f))
-                if (day != today) {
+                AnimatedVisibility(day != today, enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut() + scaleOut(targetScale = 0.9f)) {
                     TextButton(onClick = { picked = null }) { Text(stringResource(R.string.date_today)) }
                 }
+                IconButton(onClick = { pickingDate = true }) {
+                    Icon(RangeIcons.CalendarMonth, contentDescription = stringResource(R.string.action_go_to_date))
+                }
+                IconButton(onClick = actions.openSettings) {
+                    Icon(RangeIcons.Settings, contentDescription = stringResource(R.string.settings_title))
+                }
             }
-            Text(
-                if (day == today) stringResource(R.string.date_today) else format.day(day, today),
-                modifier = Modifier.padding(horizontal = RangeSpace.s4 + 2.dp).semantics { heading() },
-                style = MaterialTheme.typography.headlineLarge,
-            )
-            Text(
-                format.header(day),
-                modifier = Modifier.padding(horizontal = RangeSpace.s4 + 2.dp).padding(top = 2.dp),
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.onSurfaceVariant,
-            )
+            // The day's name rolls up to a later day and down to an earlier one.
+            AnimatedContent(day, transitionSpec = { rollBy() using SizeTransform(clip = false) }, label = "dayTitle") { shown ->
+                Column {
+                    Text(
+                        if (shown == today) stringResource(R.string.date_today) else format.day(shown, today),
+                        modifier = Modifier.padding(horizontal = RangeSpace.s4 + 2.dp).semantics { heading() },
+                        style = MaterialTheme.typography.headlineLarge,
+                    )
+                    Text(
+                        format.header(shown),
+                        modifier = Modifier.padding(horizontal = RangeSpace.s4 + 2.dp).padding(top = 2.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            }
             RangeWeekStrip(
                 selected = day,
                 today = today,
@@ -233,7 +274,7 @@ fun TaskListScreen(
                 marked = { it in marked },
                 modifier = Modifier.padding(top = RangeSpace.s4, bottom = RangeSpace.s1),
             )
-            RangeDayPager(selected = day, onSelect = select, modifier = Modifier.fillMaxSize()) { page ->
+            RangeDayPager(selected = day, onSelect = select, modifier = Modifier.fillMaxSize().nestedScroll(scrolling)) { page ->
                 val view = remember(state.tasks, state.completions, page, today) { dayView(state.tasks, state.completions, page, today) }
                 DayList(
                     day = page,
@@ -244,7 +285,7 @@ fun TaskListScreen(
                     actions = actions,
                     showCompleted = showCompleted,
                     onToggleCompleted = { showCompleted = !showCompleted },
-                    // Leaves room for the toolbar over the end of the list.
+                    // Leaves room for the + button over the end of the list.
                     contentPadding = PaddingValues(bottom = 112.dp),
                 )
             }
@@ -254,12 +295,7 @@ fun TaskListScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             SnackbarHost(snackbar)
-            RangeFloatingToolbar {
-                RangeToolbarItem(RangeIcons.Today, stringResource(R.string.date_today), onClick = { picked = null }, selected = day == today)
-                RangeToolbarItem(RangeIcons.CalendarMonth, stringResource(R.string.action_go_to_date), onClick = { pickingDate = true })
-                RangeToolbarAction(RangeIcons.Add, stringResource(R.string.tasks_add), onClick = { adding = true })
-                RangeToolbarItem(RangeIcons.Settings, stringResource(R.string.settings_title), onClick = actions.openSettings)
-            }
+            RangeFloatingButton(RangeIcons.Add, stringResource(R.string.tasks_add), onClick = { adding = true }, expanded = buttonExpanded)
         }
     }
     }
@@ -317,7 +353,7 @@ private fun DayList(
                 }
                 Text(
                     text = stringResource(message),
-                    modifier = Modifier.padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s6),
+                    modifier = animated().padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s6),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -334,7 +370,7 @@ private fun DayList(
             itemsIndexed(view.due, key = { _, task -> task.id }) { index, task ->
                 // A repeat on a later day than the one the task is on is a preview: shown, not tickable.
                 val preview = task.dueDate != day
-                TaskRow(task, done = false, now, format, actions, preview = preview, modifier = Modifier.animateItem().rangeCardItem(index, view.due.size, ROW_TEXT_INSET))
+                TaskRow(task, done = false, now, format, actions, preview = preview, modifier = animated().rangeCardItem(index, view.due.size, ROW_TEXT_INSET))
             }
         }
         section("anytime", R.string.section_anytime, view.anytime) { task, itemModifier ->
@@ -363,17 +399,21 @@ private fun DayList(
                     count = view.completed.size,
                     expanded = showCompleted,
                     onToggle = onToggleCompleted,
-                    modifier = Modifier.animateItem(),
+                    modifier = animated(),
                 )
             }
             if (showCompleted) {
                 itemsIndexed(view.completed, key = { _, task -> task.id }) { index, task ->
-                    TaskRow(task, done = true, now, format, actions, modifier = Modifier.animateItem().rangeCardItem(index, view.completed.size, ROW_TEXT_INSET))
+                    TaskRow(task, done = true, now, format, actions, modifier = animated().rangeCardItem(index, view.completed.size, ROW_TEXT_INSET))
                 }
             }
         }
     }
 }
+
+/** How rows come, go and make room: springs, so the list settles rather than snaps. */
+private fun LazyItemScope.animated(): Modifier =
+    Modifier.animateItem(fadeInSpec = tween(220, delayMillis = 60), placementSpec = RangeMotion.placement, fadeOutSpec = tween(160))
 
 /** Where a row's text starts, for the hairlines between rows. */
 private val ROW_TEXT_INSET = 57.dp
@@ -390,12 +430,12 @@ private fun LazyListScope.section(
     item(key = "section-$key") {
         RangeSectionHeader(
             stringResource(title),
-            modifier = Modifier.animateItem(),
+            modifier = animated(),
             color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
     itemsIndexed(tasks, key = { _, task -> task.id }) { index, task ->
-        row(task, Modifier.animateItem().rangeCardItem(index, tasks.size, ROW_TEXT_INSET))
+        row(task, animated().rangeCardItem(index, tasks.size, ROW_TEXT_INSET))
     }
 }
 
@@ -450,6 +490,11 @@ private fun TaskRow(
         else -> null
     }
     val late = !preview && missedOn == null && task.isOverdue(now)
+    // A tick that finishes the task shows here at once, and the row stays put while the box
+    // fills before the task moves on; a new state from the data starts over.
+    var finishing by remember(task.id, task.doneCount, task.dueDate, done) { mutableStateOf(false) }
+    val finishes = (missedOn != null && task.dueDate != missedOn) || doneCount + 1 >= task.steps
+    val shownDone = done || finishing
 
     Row(
         modifier
@@ -460,20 +505,29 @@ private fun TaskRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RangeCheckbox(
-            checked = done,
-            onCheckedChange = { if (done) actions.reopen(task.id) else actions.check(task.id, missedOn) },
+            checked = shownDone,
+            onCheckedChange = {
+                when {
+                    done -> actions.reopen(task.id)
+                    !finishing -> {
+                        finishing = finishes
+                        actions.check(task.id, missedOn, finishes)
+                    }
+                }
+            },
             contentDescription = stringResource(if (done) R.string.tasks_reopen else R.string.tasks_complete, task.title),
             enabled = !history && (done || canCheck),
             steps = task.steps,
-            stepsDone = if (done) task.steps else doneCount,
+            stepsDone = if (shownDone) task.steps else doneCount,
         )
         Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f).padding(vertical = RangeSpace.s2)) {
+            val titleColor by animateColorAsState(if (shownDone || preview) colors.onSurfaceVariant else colors.onSurface, label = "rowTitle")
             Text(
                 task.title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (done || preview) colors.onSurfaceVariant else colors.onSurface,
-                textDecoration = if (done) TextDecoration.LineThrough else null,
+                color = titleColor,
+                textDecoration = if (shownDone) TextDecoration.LineThrough else null,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -497,7 +551,7 @@ private fun TaskRow(
 
 @Composable
 private fun CompletedHeader(count: Int, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-    val rotation by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, RangeMotion.slide(), label = "chevron")
     val state = stringResource(if (expanded) R.string.state_expanded else R.string.state_collapsed)
     Row(
         modifier
