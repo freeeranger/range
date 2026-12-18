@@ -14,6 +14,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -24,7 +26,9 @@ import dev.freeranger.range.tasks.data.RepeatUnit
 import dev.freeranger.range.tasks.data.Schedule
 import dev.freeranger.range.tasks.data.Task
 import dev.freeranger.range.tasks.data.check
+import dev.freeranger.range.tasks.data.rescheduled
 import dev.freeranger.range.tasks.data.withSchedule
+import dev.freeranger.range.tasks.ui.detail.PastEndDialog
 import dev.freeranger.range.tasks.ui.detail.TaskDetailActions
 import dev.freeranger.range.tasks.ui.detail.TaskDetailScreen
 import dev.freeranger.range.tasks.ui.list.TaskListActions
@@ -131,6 +135,22 @@ class ScreenshotTest {
     fun listCompletedOpen() = capture { List(initiallyShowingCompleted = true) }
 
     @Test
+    fun scheduleEndsAfter() {
+        val start = friday.minusDays(17)
+        capture {
+            ScheduleSheet(
+                initial = Schedule(start, emptyList(), Repeat(end = RepeatEnd.After(30), anchor = start)),
+                today = friday,
+                onDone = {},
+                onDismiss = {},
+            )
+        }
+        compose.onNodeWithText("Last day", substring = true).performScrollTo()
+        compose.waitForIdle()
+        captureScreenRoboImage()
+    }
+
+    @Test
     @Config(qualifiers = "sv-rSE-$PHONE")
     fun listSwedish() = capture { List(initiallyShowingCompleted = true) }
 
@@ -224,6 +244,23 @@ class ScreenshotTest {
 
     @Test
     fun detailEditing() = capture { TaskDetailScreen(vitamins, now, TaskDetailActions(), initiallyEditing = true) }
+
+    // Stretching every day since 1 October; the edit ends it after 10 times on day 23.
+    private val pastEnd = task(6, "Stretch", schedule = Schedule(friday.minusDays(22), emptyList(), Repeat(anchor = friday.minusDays(22))))
+        .rescheduled(Schedule(friday.minusDays(22), emptyList(), Repeat(end = RepeatEnd.After(10), anchor = friday.minusDays(22))), now)
+
+    @Composable
+    private fun PastEnd() {
+        TaskDetailScreen(pastEnd, now, TaskDetailActions(), initiallyEditing = true)
+        PastEndDialog(pastEnd, friday, onLastDay = {}, onEndNow = {}, onDismiss = {})
+    }
+
+    @Test
+    fun detailPastEnd() = capture { PastEnd() }
+
+    @Test
+    @Config(qualifiers = "sv-rSE-$PHONE")
+    fun detailPastEndSwedish() = capture { PastEnd() }
 
     @Test
     fun detailLocked() = capture { TaskDetailScreen(plants, now, TaskDetailActions()) }

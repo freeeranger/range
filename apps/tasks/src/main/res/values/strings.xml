@@ -63,6 +63,15 @@
     <string name="schedule_ends_after">After</string>
     <string name="schedule_count_less">Fewer times</string>
     <string name="schedule_count_more">More times</string>
+    <string name="schedule_last_day">Last day: %1$s</string>
+    <string name="edit_past_end_title">Already past the end</string>
+    <string name="edit_past_end_date">It\'s already past %1$s, so ending then ends it.</string>
+    <string name="edit_past_end_last_day">Last day today</string>
+    <string name="edit_past_end_now">End now</string>
+    <plurals name="edit_past_end_count">
+        <item quantity="one">This is day %1$d, so ending after %2$d time ends it.</item>
+        <item quantity="other">This is day %1$d, so ending after %2$d times ends it.</item>
+    </plurals>
     <string name="schedule_clear">Clear</string>
     <string name="schedule_done">Done</string>
     <plurals name="unit_day">

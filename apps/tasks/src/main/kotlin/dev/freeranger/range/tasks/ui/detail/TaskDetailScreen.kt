@@ -5,6 +5,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
@@ -49,8 +51,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.freeranger.range.tasks.LocalAppContainer
 import dev.freeranger.range.tasks.R
+import dev.freeranger.range.tasks.data.RepeatEnd
 import dev.freeranger.range.tasks.data.Schedule
 import dev.freeranger.range.tasks.data.Task
+import dev.freeranger.range.tasks.data.daysBy
+import dev.freeranger.range.tasks.data.editableSchedule
+import dev.freeranger.range.tasks.data.isPastEnd
+import dev.freeranger.range.tasks.data.rescheduled
 import dev.freeranger.range.tasks.ui.common.rememberNotificationPermissionRequest
 import dev.freeranger.range.tasks.ui.common.rememberNow
 import dev.freeranger.range.tasks.ui.common.rememberTaskFormat
@@ -84,7 +91,8 @@ fun TaskDetailRoute(id: Long, onBack: () -> Unit, onDelete: () -> Unit) {
 /** Everything the task page can ask for. */
 data class TaskDetailActions(
     val back: () -> Unit = {},
-    val save: (title: String, details: String, schedule: Schedule?, scheduleChanged: Boolean) -> Unit = { _, _, _, _ -> },
+    /** [endNow] ends a repeat whose new end is already behind it, rather than after the day it's on. */
+    val save: (title: String, details: String, schedule: Schedule?, scheduleChanged: Boolean, endNow: Boolean) -> Unit = { _, _, _, _, _ -> },
     val check: () -> Unit = {},
     val uncheck: () -> Unit = {},
     val reopen: () -> Unit = {},
@@ -105,10 +113,10 @@ fun TaskDetailScreen(
         if (isEditing) {
             TaskEditor(
                 task = task,
-                today = now.toLocalDate(),
+                now = now,
                 onCancel = { editing = false },
-                onSave = { title, details, schedule, changed ->
-                    actions.save(title, details, schedule, changed)
+                onSave = { title, details, schedule, changed, endNow ->
+                    actions.save(title, details, schedule, changed, endNow)
                     editing = false
                 },
             )
@@ -241,17 +249,21 @@ private fun TaskView(task: Task, now: LocalDateTime, actions: TaskDetailActions,
 @Composable
 private fun TaskEditor(
     task: Task,
-    today: LocalDate,
+    now: LocalDateTime,
     onCancel: () -> Unit,
-    onSave: (title: String, details: String, schedule: Schedule?, scheduleChanged: Boolean) -> Unit,
+    onSave: (title: String, details: String, schedule: Schedule?, scheduleChanged: Boolean, endNow: Boolean) -> Unit,
 ) {
     val format = rememberTaskFormat()
+    val today = now.toLocalDate()
     val title = rememberTextFieldState(task.title)
     val details = rememberTextFieldState(task.details)
-    var schedule by remember { mutableStateOf(task.schedule) }
+    var schedule by remember { mutableStateOf(task.editableSchedule) }
     var scheduleChanged by remember { mutableStateOf(false) }
     var editingSchedule by remember { mutableStateOf(false) }
     var confirmingDiscard by remember { mutableStateOf(false) }
+    // The task as saving would leave it, while asking what to do about an end that is already behind it.
+    var pastEnd by remember { mutableStateOf<Task?>(null) }
+    val save = { endNow: Boolean -> onSave(title.text.toString(), details.text.toString(), schedule, scheduleChanged, endNow) }
     val requestNotifications = rememberNotificationPermissionRequest()
 
     val changed = title.text.toString() != task.title || details.text.toString() != task.details || scheduleChanged
@@ -267,7 +279,10 @@ private fun TaskEditor(
                 },
                 actions = {
                     TextButton(
-                        onClick = { onSave(title.text.toString(), details.text.toString(), schedule, scheduleChanged) },
+                        onClick = {
+                            val after = if (scheduleChanged) task.rescheduled(schedule, now) else task
+                            if (scheduleChanged && after.isPastEnd) pastEnd = after else save(false)
+                        },
                         enabled = title.text.isNotBlank(),
                     ) { Text(stringResource(R.string.detail_save)) }
                 },
@@ -340,6 +355,16 @@ private fun TaskEditor(
         )
     }
 
+    pastEnd?.let { after ->
+        PastEndDialog(
+            task = after,
+            today = today,
+            onLastDay = { save(false) },
+            onEndNow = { save(true) },
+            onDismiss = { pastEnd = null },
+        )
+    }
+
     if (confirmingDiscard) {
         AlertDialog(
             onDismissRequest = { confirmingDiscard = false },
@@ -355,4 +380,34 @@ private fun TaskEditor(
             dismissButton = { TextButton(onClick = { confirmingDiscard = false }) { Text(stringResource(R.string.detail_keep_editing)) } },
         )
     }
+}
+
+/**
+ * Asks what to do when an edit puts a repeat's end behind the day it's on: end it now, or, if
+ * that day is today, let today be its last. Cancel goes back to editing.
+ */
+@Composable
+internal fun PastEndDialog(task: Task, today: LocalDate, onLastDay: () -> Unit, onEndNow: () -> Unit, onDismiss: () -> Unit) {
+    val format = rememberTaskFormat()
+    val repeat = task.repeat ?: return
+    val text = when (val end = repeat.end) {
+        is RepeatEnd.After -> pluralStringResource(R.plurals.edit_past_end_count, end.count, repeat.daysBy(today), end.count)
+        is RepeatEnd.OnDate -> stringResource(R.string.edit_past_end_date, format.day(end.date, today))
+        RepeatEnd.Never -> return
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.edit_past_end_title)) },
+        text = { Text(text) },
+        // Three buttons don't fit one row in every language, so they wrap rather than widen the dialog.
+        confirmButton = {
+            FlowRow(horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.dialog_cancel)) }
+                if (task.dueDate == today) {
+                    TextButton(onClick = onLastDay) { Text(stringResource(R.string.edit_past_end_last_day)) }
+                }
+                TextButton(onClick = onEndNow) { Text(stringResource(R.string.edit_past_end_now)) }
+            }
+        },
+    )
 }

@@ -60,18 +60,98 @@ fun Task.withSchedule(schedule: Schedule?, now: LocalDateTime): Task {
     val times = schedule.times.distinct().sorted()
     val repeat = schedule.repeat?.copy(anchor = schedule.date) ?: return reset.copy(dueDate = schedule.date, times = times, repeat = null)
 
-    val today = now.toLocalDate()
-    fun hasSomethingAhead(day: LocalDate) =
-        day > today || (day == today && (times.isEmpty() || times.any { it > now.toLocalTime() }))
-
     var day = repeat.firstDate(schedule.date) ?: schedule.date
     var index = 1
-    while (!hasSomethingAhead(day)) {
+    while (!hasSomethingAhead(day, times, now)) {
         val next = repeat.nextDate(day)?.takeIf { repeat.end.allows(it, index + 1) } ?: break
         day = next
         index++
     }
     return reset.copy(dueDate = day, times = times, repeat = repeat)
+}
+
+/** Whether [day] still has a reminder to come, or is all day and not gone. */
+private fun hasSomethingAhead(day: LocalDate, times: List<LocalTime>, now: LocalDateTime): Boolean {
+    val today = now.toLocalDate()
+    return day > today || (day == today && (times.isEmpty() || times.any { it > now.toLocalTime() }))
+}
+
+/** The schedule as the editor shows it: a repeat starts on the day its series began, not the day it's on now. */
+val Task.editableSchedule: Schedule?
+    get() = schedule?.let { schedule -> schedule.repeat?.let { schedule.copy(date = it.anchor) } ?: schedule }
+
+/**
+ * Applies an edited [schedule]. A repeat that stays a repeat keeps its series: it starts on the
+ * schedule's date and its days are counted from there, so "after 30 times" means 30 days from
+ * that start, not from the edit. If the day it's on is still one of its days it stays there with
+ * that day's ticks, so changing only the end or the times keeps progress; otherwise it moves to
+ * the first of its days with something ahead. Anything else starts over, as [withSchedule] does.
+ *
+ * The new end may already be behind the task ([isPastEnd]); it then stays on its day, which
+ * becomes its last, unless [endSeries] ends it now.
+ */
+fun Task.rescheduled(schedule: Schedule?, now: LocalDateTime): Task {
+    val repeat = schedule?.repeat?.copy(anchor = schedule.date)
+    val current = dueDate
+    if (repeat == null || this.repeat == null || current == null || isCompleted) return withSchedule(schedule, now)
+
+    val times = schedule.times.distinct().sorted()
+    val steps = times.size.coerceAtLeast(1)
+    val stays = repeat.matches(current)
+    val day = if (stays) {
+        current
+    } else {
+        var day = repeat.firstDate(maxOf(current, now.toLocalDate(), repeat.anchor)) ?: return withSchedule(schedule, now)
+        while (!hasSomethingAhead(day, times, now)) day = repeat.nextDate(day) ?: break
+        day
+    }
+    val keepsLastDone = lastDoneDay != null && lastDoneDay < day && repeat.matches(lastDoneDay)
+    return copy(
+        dueDate = day,
+        times = times,
+        repeat = repeat,
+        occurrence = repeat.indexOf(day),
+        doneCount = if (stays) doneCount.coerceAtMost(steps - 1) else 0,
+        lastDoneAt = lastDoneAt.takeIf { keepsLastDone },
+        lastDoneDay = lastDoneDay.takeIf { keepsLastDone },
+    )
+}
+
+/** A repeat on a day its end no longer allows, after an edit moved the end behind it. That day is its last. */
+val Task.isPastEnd: Boolean
+    get() {
+        val repeat = repeat ?: return false
+        val day = dueDate ?: return false
+        return !isCompleted && !repeat.end.allows(day, occurrence)
+    }
+
+/** Ends a repeat that is [isPastEnd] now, instead of after the day it's on. What was ticked off stays in the history. */
+fun Task.endSeries(at: Instant): Task = if (isPastEnd) copy(completedAt = at) else this
+
+/** How many of the repeat's days have come by [today], counting today if it is one. */
+fun Repeat.daysBy(today: LocalDate): Int {
+    if (today < anchor) return 0
+    val index = indexOf(today)
+    return if (matches(today)) index else index - 1
+}
+
+/** The 1-based number of [day] in the series, or of the first of its days after [day] if it isn't one. */
+fun Repeat.indexOf(day: LocalDate): Int {
+    var date = firstDate(anchor) ?: return 1
+    var index = 1
+    while (date < day) {
+        date = nextDate(date) ?: break
+        index++
+    }
+    return index
+}
+
+/** The last day of a repeat that ends after a number of times, or null if it ends otherwise. */
+fun Repeat.lastDay(): LocalDate? {
+    val count = (end as? RepeatEnd.After)?.count ?: return null
+    var date = firstDate(anchor) ?: return null
+    repeat(count - 1) { date = nextDate(date) ?: return null }
+    return date
 }
 
 /** Ticks off once. The last tick of the day finishes it. */

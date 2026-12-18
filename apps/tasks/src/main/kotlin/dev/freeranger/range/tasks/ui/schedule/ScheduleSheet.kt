@@ -53,6 +53,7 @@ import dev.freeranger.range.tasks.data.RepeatEnd
 import dev.freeranger.range.tasks.data.RepeatUnit
 import dev.freeranger.range.tasks.data.Schedule
 import dev.freeranger.range.tasks.data.Task
+import dev.freeranger.range.tasks.data.lastDay
 import dev.freeranger.range.tasks.ui.common.rememberTaskFormat
 import dev.freeranger.range.ui.components.RangeDatePickerDialog
 import dev.freeranger.range.ui.components.RangeSectionHeader
@@ -252,21 +253,32 @@ fun ScheduleSheet(
                             label = { Text(format.day(endDate, today)) },
                             leadingIcon = { Icon(RangeIcons.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         )
-                        is RepeatEnd.After -> Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(RangeSpace.s2),
-                        ) {
-                            RangeStepper(
-                                value = endCount,
-                                onValueChange = {
-                                    endCount = it
-                                    end = RepeatEnd.After(it)
-                                },
-                                decreaseDescription = stringResource(R.string.schedule_count_less),
-                                increaseDescription = stringResource(R.string.schedule_count_more),
-                                range = 1..999,
-                            )
-                            Text(pluralStringResource(R.plurals.unit_times, endCount), style = MaterialTheme.typography.bodyLarge)
+                        is RepeatEnd.After -> Column(verticalArrangement = Arrangement.spacedBy(RangeSpace.s2)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(RangeSpace.s2),
+                            ) {
+                                RangeStepper(
+                                    value = endCount,
+                                    onValueChange = {
+                                        endCount = it
+                                        end = RepeatEnd.After(it)
+                                    },
+                                    decreaseDescription = stringResource(R.string.schedule_count_less),
+                                    increaseDescription = stringResource(R.string.schedule_count_more),
+                                    range = 1..999,
+                                )
+                                Text(pluralStringResource(R.plurals.unit_times, endCount), style = MaterialTheme.typography.bodyLarge)
+                            }
+                            // The times count from the start date, which for a task being edited may be long gone.
+                            val lastDay = Repeat(every, unit, effectiveWeekdays.takeIf { unit == RepeatUnit.Week }.orEmpty(), end, anchor = date).lastDay()
+                            if (lastDay != null) {
+                                Text(
+                                    stringResource(R.string.schedule_last_day, format.day(lastDay, today)),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         RepeatEnd.Never -> Unit
                     }

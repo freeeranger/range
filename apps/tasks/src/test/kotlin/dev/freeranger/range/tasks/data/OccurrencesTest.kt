@@ -174,4 +174,87 @@ class OccurrencesTest {
         val scheduled = task(daily(morning, evening), friday.atTime(7, 0)).check(friday.atTime(7, 30), at)
         assertEquals(Task(title = "t", createdAt = Instant.EPOCH), scheduled.withSchedule(null, friday.atTime(7, 0)))
     }
+
+    /** A daily task started on [friday], ticked off every day before the [n]th, which it is now on at 7:00. */
+    private fun onDay(n: Int, vararg times: LocalTime = arrayOf(morning)): Task {
+        var task = task(daily(*times), friday.atTime(7, 0))
+        repeat(n - 1) { i -> repeat(task.steps) { task = task.check(friday.plusDays(i.toLong()).atTime(21, 0), at) } }
+        assertEquals(friday.plusDays(n - 1L), task.dueDate)
+        return task
+    }
+
+    private fun Task.edited(end: RepeatEnd, now: LocalDateTime, start: LocalDate = repeat!!.anchor) =
+        rescheduled(Schedule(start, times, repeat!!.copy(end = end, anchor = start)), now)
+
+    @Test
+    fun `the editor shows a repeat from the day it started`() {
+        assertEquals(friday, onDay(18).editableSchedule!!.date)
+        assertEquals(friday.plusDays(3), task(Schedule(friday.plusDays(3)), friday.atTime(7, 0)).editableSchedule!!.date)
+    }
+
+    @Test
+    fun `giving a repeat an end counts its times from the start, not from the edit`() {
+        val today = friday.plusDays(17)
+        val edited = onDay(18).edited(RepeatEnd.After(30), today.atTime(7, 0))
+        assertEquals(friday, edited.repeat!!.anchor)
+        assertEquals(today, edited.dueDate)
+        assertEquals(18, edited.occurrence)
+        assertFalse(edited.isPastEnd)
+        assertEquals(friday.plusDays(29), edited.repeat!!.lastDay())
+        assertEquals(friday.plusDays(29), edited.days(until = friday.plusYears(1)).last())
+    }
+
+    @Test
+    fun `changing only the end keeps the day's ticks and today's done state`() {
+        val today = friday.plusDays(17)
+        val partDone = onDay(18, morning, evening).check(today.atTime(8, 5), at)
+        assertEquals(1, partDone.edited(RepeatEnd.After(30), today.atTime(9, 0)).doneCount)
+
+        val doneToday = onDay(18).check(today.atTime(8, 5), at)
+        val edited = doneToday.edited(RepeatEnd.After(30), today.atTime(9, 0))
+        assertEquals(today.plusDays(1), edited.dueDate)
+        assertEquals(19, edited.occurrence)
+        assertEquals(today, edited.lastDoneDay)
+        assertEquals(doneToday.lastDoneAt, edited.lastDoneAt)
+    }
+
+    @Test
+    fun `an end already behind the task makes the day it's on its last`() {
+        val today = friday.plusDays(17)
+        val edited = onDay(18).edited(RepeatEnd.After(10), today.atTime(7, 0))
+        assertTrue(edited.isPastEnd)
+        assertEquals(today, edited.dueDate)
+        assertEquals(18, edited.repeat!!.daysBy(today))
+        assertEquals(listOf(today), edited.days(until = friday.plusYears(1)))
+        assertNotNull(edited.check(today.atTime(8, 5), at).completedAt)
+
+        assertEquals(at, edited.endSeries(at).completedAt)
+        assertTrue(onDay(18).edited(RepeatEnd.OnDate(friday.plusDays(10)), today.atTime(7, 0)).isPastEnd)
+        assertNull(onDay(18).edited(RepeatEnd.After(30), today.atTime(7, 0)).endSeries(at).completedAt)
+    }
+
+    @Test
+    fun `moving the start back puts the count right again`() {
+        val today = friday.plusDays(17)
+        // How the edit used to leave it: started over from the day it was on.
+        val restarted = onDay(18).withSchedule(Schedule(today, listOf(morning), Repeat(end = RepeatEnd.After(30), anchor = today)), today.atTime(7, 0))
+        assertEquals(1, restarted.occurrence)
+
+        val fixed = restarted.edited(RepeatEnd.After(30), today.atTime(7, 0), start = friday)
+        assertEquals(today, fixed.dueDate)
+        assertEquals(18, fixed.occurrence)
+        assertEquals(friday.plusDays(29), fixed.days(until = friday.plusYears(1)).last())
+    }
+
+    @Test
+    fun `changing the days moves a repeat to its next one, still counted from the start`() {
+        val today = friday.plusDays(17) // A Monday.
+        val weekly = Schedule(friday, listOf(morning), Repeat(unit = RepeatUnit.Week, weekdays = setOf(3), anchor = friday))
+        val edited = onDay(18).rescheduled(weekly, today.atTime(7, 0))
+        assertEquals(today.plusDays(2), edited.dueDate)
+        // Wednesdays from the start: 28 Oct, 4 Nov, 11 Nov.
+        assertEquals(3, edited.occurrence)
+        assertEquals(0, edited.doneCount)
+        assertNull(edited.lastDoneDay)
+    }
 }

@@ -45,8 +45,14 @@ class TaskRepository(
         if (updated != task) dao.update(updated)
     }
 
-    /** A new schedule starts the task over, but what was already ticked off stays in the history. */
-    suspend fun setSchedule(id: Long, schedule: Schedule?) = change(id, history = false) { withSchedule(schedule, now()) }
+    /**
+     * Applies an edited schedule ([rescheduled]): a repeat keeps its series and progress, anything
+     * else starts over. What was already ticked off stays in the history either way. If the new end
+     * is already behind the task, [endNow] ends it at once; otherwise the day it's on is its last.
+     */
+    suspend fun setSchedule(id: Long, schedule: Schedule?, endNow: Boolean = false) = change(id, history = false) {
+        rescheduled(schedule, now()).let { if (endNow) it.endSeries(clock().instant()) else it }
+    }
 
     /**
      * Ticks off once (the last tick of the day finishes it) and returns the task as it was before,

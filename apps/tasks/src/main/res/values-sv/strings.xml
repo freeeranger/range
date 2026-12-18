@@ -60,6 +60,15 @@
     <string name="schedule_ends_after">Efter</string>
     <string name="schedule_count_less">Färre gånger</string>
     <string name="schedule_count_more">Fler gånger</string>
+    <string name="schedule_last_day">Sista dagen: %1$s</string>
+    <string name="edit_past_end_title">Redan förbi slutet</string>
+    <string name="edit_past_end_date">Den är redan förbi %1$s, så att sluta då avslutar den.</string>
+    <string name="edit_past_end_last_day">Sista dagen idag</string>
+    <string name="edit_past_end_now">Avsluta nu</string>
+    <plurals name="edit_past_end_count">
+        <item quantity="one">Det här är dag %1$d, så att sluta efter %2$d gång avslutar den.</item>
+        <item quantity="other">Det här är dag %1$d, så att sluta efter %2$d gånger avslutar den.</item>
+    </plurals>
     <string name="schedule_clear">Rensa</string>
     <string name="schedule_done">Klar</string>
     <plurals name="unit_day">

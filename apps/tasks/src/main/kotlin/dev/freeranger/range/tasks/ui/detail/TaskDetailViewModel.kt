@@ -20,11 +20,11 @@ class TaskDetailViewModel(
 ) : ViewModel() {
     val task: StateFlow<Task?> = repository.task(id).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** Saves an edit. The schedule is only rewritten if it was touched, so saving a new title doesn't reset progress. */
-    fun save(title: String, details: String, schedule: Schedule?, scheduleChanged: Boolean) {
+    /** Saves an edit. The schedule is only rewritten if it was touched; [endNow] ends a repeat whose new end is behind it. */
+    fun save(title: String, details: String, schedule: Schedule?, scheduleChanged: Boolean, endNow: Boolean) {
         appScope.launch {
             repository.editText(id, title, details)
-            if (scheduleChanged) repository.setSchedule(id, schedule)
+            if (scheduleChanged) repository.setSchedule(id, schedule, endNow)
         }
     }
 
