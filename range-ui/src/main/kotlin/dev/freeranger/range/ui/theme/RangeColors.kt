@@ -31,51 +31,54 @@ object RangeAccents {
         ),
     )
 
-    /** Tailwind teal. 700 rather than 600 in light mode, so white text on it stays readable. */
+    /** A clear green, the colour a design tool gives success. Bright on dark, a shade deeper on light for white text. */
     val Lift = RangeAccent(
         light = rangeLight(
-            primary = Color(0xFF0F766E),
-            container = Color(0xFFCCFBF1),
-            onContainer = Color(0xFF134E4A),
+            primary = Color(0xFF0D9A4E),
+            container = Color(0xFFE2F7EA),
+            onContainer = Color(0xFF0A5A2E),
         ),
         dark = rangeDark(
-            primary = Color(0xFF5EEAD4),
-            onPrimary = Color(0xFF042F2E),
-            container = Color(0xFF115E59),
-            onContainer = Color(0xFFCCFBF1),
-            selection = Color(0xFF134E4A),
+            primary = Color(0xFF14AE5C),
+            onPrimary = Color.White,
+            container = Color(0xFF0E3B24),
+            onContainer = Color(0xFFCFF5DD),
+            selection = Color(0xFF0E3B24),
         ),
     )
 
-    /** Tailwind rose. 700 in light mode, so white text on it stays readable. */
+    /** A clear rose red, like the app's icon. */
     val Calc = RangeAccent(
         light = rangeLight(
-            primary = Color(0xFFBE123C),
-            container = Color(0xFFFFE4E6),
-            onContainer = Color(0xFF881337),
+            primary = Color(0xFFE0284A),
+            container = Color(0xFFFFE6EA),
+            onContainer = Color(0xFF7D1022),
         ),
         dark = rangeDark(
-            primary = Color(0xFFFDA4AF),
-            onPrimary = Color(0xFF4C0519),
-            container = Color(0xFF9F1239),
-            onContainer = Color(0xFFFFE4E6),
-            selection = Color(0xFF881337),
+            primary = Color(0xFFF2455C),
+            onPrimary = Color.White,
+            container = Color(0xFF4A1820),
+            onContainer = Color(0xFFFFD9DE),
+            selection = Color(0xFF4A1820),
         ),
     )
 
-    /** Tailwind amber. 700 in light mode, so white text on it stays readable. */
+    /**
+     * A clear yellow, like a sticky note, with dark text on it. Yellow text can't be read on a
+     * light page, so light mode uses a deep amber with white text instead.
+     */
     val Notes = RangeAccent(
         light = rangeLight(
-            primary = Color(0xFFB45309),
-            container = Color(0xFFFEF3C7),
-            onContainer = Color(0xFF78350F),
+            primary = Color(0xFFB87700),
+            container = Color(0xFFFFF3CC),
+            onContainer = Color(0xFF5C3D00),
         ),
         dark = rangeDark(
-            primary = Color(0xFFFCD34D),
-            onPrimary = Color(0xFF451A03),
-            container = Color(0xFF92400E),
-            onContainer = Color(0xFFFEF3C7),
-            selection = Color(0xFF78350F),
+            primary = Color(0xFFFFC700),
+            onPrimary = Color(0xFF1E1E1E),
+            container = Color(0xFF4D3D00),
+            onContainer = Color(0xFFFFF0B3),
+            selection = Color(0xFF4D3D00),
         ),
     )
 }
