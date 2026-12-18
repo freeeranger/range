@@ -11,7 +11,6 @@ android {
 
     defaultConfig {
         applicationId = "dev.freeranger.range.notes"
-        versionCode = 1
         versionName = "0.1.0"
     }
 

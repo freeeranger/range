@@ -20,6 +20,8 @@ internal object RangeSdk {
     const val JDK = 21
 }
 
+private const val DISTRIBUTION = "distribution"
+
 internal val Project.libs: VersionCatalog
     get() = extensions.getByType<VersionCatalogsExtension>().named("libs")
 
@@ -34,6 +36,12 @@ internal fun Project.configureRangeAndroid(android: CommonExtension) {
         compileOptions.sourceCompatibility = JavaVersion.toVersion(RangeSdk.JDK)
         compileOptions.targetCompatibility = JavaVersion.toVersion(RangeSdk.JDK)
         buildFeatures.compose = true
+        // github builds update themselves from the repository's releases; fdroid builds leave the
+        // updater, and the network access it needs, out, as F-Droid requires. range-ui has the
+        // same two flavours, so each app build picks up the matching one.
+        flavorDimensions += DISTRIBUTION
+        productFlavors.register("github") { dimension = DISTRIBUTION }
+        productFlavors.register("fdroid") { dimension = DISTRIBUTION }
         testOptions.unitTests.isIncludeAndroidResources = true
         // Robolectric's Android 16+ images reach into this JDK-internal package.
         testOptions.unitTests.all { it.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED") }
