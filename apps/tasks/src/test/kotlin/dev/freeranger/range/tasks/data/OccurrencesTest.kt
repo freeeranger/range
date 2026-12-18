@@ -257,4 +257,39 @@ class OccurrencesTest {
         assertEquals(0, edited.doneCount)
         assertNull(edited.lastDoneDay)
     }
+
+    @Test
+    fun `a repeat that went by part done moves on, and one with no ticks stays put`() {
+        val half = task(daily(morning, evening), friday.atTime(7, 0)).check(friday.atTime(8, 5), at)
+        assertNull(half.leaveGoneDay(friday))
+
+        val sunday = friday.plusDays(2)
+        val moved = half.leaveGoneDay(sunday)!!
+        assertEquals(sunday, moved.dueDate)
+        assertEquals(0, moved.doneCount)
+        assertEquals(3, moved.occurrence)
+        // Not a finished day: nothing to show as done or to undo.
+        assertNull(moved.lastDoneDay)
+
+        assertNull(task(daily(morning, evening), friday.atTime(7, 0)).leaveGoneDay(sunday))
+        // The last day of a series stays, to be finished late.
+        assertNull(task(daily(morning, evening, end = RepeatEnd.After(1)), friday.atTime(7, 0)).check(friday.atTime(8, 5), at).leaveGoneDay(sunday))
+    }
+
+    @Test
+    fun `a part-done day with no reminder left reminds about the next day`() {
+        val half = task(daily(morning, evening), friday.atTime(7, 0)).check(friday.atTime(8, 5), at)
+        assertEquals(friday.atTime(evening) to evening, half.nextReminder(friday.atTime(12, 0)))
+        assertEquals(friday.plusDays(1).atTime(morning) to morning, half.nextReminder(friday.atTime(21, 0)))
+        // Untouched, an overdue day just waits.
+        assertNull(task(daily(morning, evening), friday.atTime(7, 0)).nextReminder(friday.atTime(21, 0)))
+    }
+
+    @Test
+    fun `ticks made late finish off the gone day rather than leaving it part done`() {
+        val saturday = friday.plusDays(1)
+        val late = task(daily(morning, evening), friday.atTime(7, 0)).check(saturday.atTime(9, 0), saturday.atTime(9, 0).toInstant(ZoneOffset.UTC))
+        assertNull(late.leaveGoneDay(saturday, ZoneOffset.UTC))
+        assertEquals(saturday, late.check(saturday.atTime(9, 1), at).dueDate)
+    }
 }

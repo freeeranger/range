@@ -271,6 +271,9 @@ class TaskRepositoryTest {
         now = friday.atTime(8, 5)
         repository.check(rent)
         repository.check(vitaminsId)
+        // Friday goes by one of two done.
+        now = friday.plusDays(1).atTime(9, 0)
+        repository.leaveGoneDays()
         val tasks = repository.tasks.first().sortedBy { it.id }
         val completions = repository.completions.first()
         val backup = repository.exportBackup()
@@ -287,6 +290,75 @@ class TaskRepositoryTest {
         assertEquals(completions, repository.completions.first())
         // The task only in the replaced data has its reminder cleared.
         assertTrue(4L in reminders.cancelled)
+    }
+
+    @Test
+    fun `a backup from before part-done days reads every day as finished`() {
+        val task = """{"id":1,"title":"Take vitamins","details":"","dueDate":"2026-10-24","times":["08:00","20:00"],"doneCount":0,""" +
+            """"repeat":null,"occurrence":1,"completedAt":null,"lastDoneAt":null,"lastDoneDay":null,"createdAt":0}"""
+        val text = """{"format":1,"tasks":[$task],"completions":[{"id":1,"taskId":1,"day":"2026-10-23","at":0}]}"""
+        val row = Backup.decode(text)!!.completions.single()
+        assertEquals(2, row.steps)
+        assertTrue(row.isFinished)
+    }
+
+    @Test
+    fun `a day that goes by part done is logged as such, and the next tick is the new day's`() = runTest {
+        val id = repository.add("Take vitamins", schedule = vitamins)
+        now = friday.atTime(8, 5)
+        repository.check(id)
+
+        val saturday = friday.plusDays(1)
+        now = saturday.atTime(8, 5)
+        val before = repository.check(id)!!
+        assertEquals(saturday, before.dueDate)
+        assertEquals(0, before.doneCount)
+        assertEquals(1, repository.get(id)!!.doneCount)
+        val logged = repository.completions.first().single()
+        assertEquals(Triple(friday, 1, 2), Triple(logged.day, logged.ticks, logged.steps))
+        assertFalse(logged.isFinished)
+
+        // Undo takes back Saturday's tick and leaves Friday's record alone.
+        repository.restore(before)
+        assertEquals(before, repository.get(id))
+        assertEquals(listOf(logged), repository.completions.first())
+    }
+
+    @Test
+    fun `part-done days are left at launch, and can be finished later from their page`() = runTest {
+        val id = repository.add("Take vitamins", schedule = vitamins)
+        now = friday.atTime(8, 5)
+        repository.check(id)
+
+        val sunday = friday.plusDays(2)
+        now = sunday.atTime(7, 0)
+        repository.syncAllReminders()
+        assertEquals(sunday, repository.get(id)!!.dueDate)
+        assertEquals(0, repository.get(id)!!.doneCount)
+        assertEquals(sunday, reminders.synced.last().dueDate)
+        // Saturday went by untouched: missed, and not logged.
+        assertEquals(listOf(friday), repository.completions.first().map { it.day })
+
+        val finished = repository.backfill(id, friday)!!
+        assertTrue(repository.completions.first().single().isFinished)
+        assertEquals(null, repository.backfill(id, friday))
+        repository.unbackfill(finished)
+        assertEquals(1, repository.completions.first().single().ticks)
+        assertNotNull(repository.backfill(id, friday.plusDays(1)))
+        assertEquals(listOf(friday, friday.plusDays(1)), repository.completions.first().map { it.day }.sorted())
+    }
+
+    @Test
+    fun `a reminder's Complete on a repeat's next day counts for that day`() = runTest {
+        val id = repository.add("Take vitamins", schedule = vitamins)
+        now = friday.atTime(8, 5)
+        repository.check(id)
+
+        val saturday = friday.plusDays(1)
+        now = saturday.atTime(8, 5)
+        repository.completeFromReminder(id, saturday)
+        assertEquals(saturday, repository.get(id)!!.dueDate)
+        assertEquals(1, repository.get(id)!!.doneCount)
     }
 
     private class RecordingReminders : Reminders {

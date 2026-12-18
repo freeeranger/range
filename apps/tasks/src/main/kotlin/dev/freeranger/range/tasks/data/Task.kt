@@ -25,6 +25,11 @@ data class Task(
     val times: List<LocalTime> = emptyList(),
     /** How many of the day's [steps] are ticked off. */
     @ColumnInfo(defaultValue = "0") val doneCount: Int = 0,
+    /**
+     * When the latest of [doneCount]'s ticks was made. Ticks made after their day had gone by are
+     * late ones finishing it off, so that day isn't left part done; null for none, or from before v5.
+     */
+    val lastTickAt: Instant? = null,
     val repeat: Repeat? = null,
     /** 1-based number of the day a repeating task is on, for repeats that end after a number of times. */
     val occurrence: Int = 1,
@@ -87,7 +92,8 @@ data class Task(
 
     /**
      * The next moment to remind about, with the time it is for (null for all-day tasks), or null if
-     * none is left. All-day tasks remind at [allDayAt].
+     * none is left. All-day tasks remind at [allDayAt]. A repeat with its day part done and no
+     * reminder left on it reminds on its next day, which it moves to once the day is gone.
      */
     fun nextReminder(now: LocalDateTime, allDayAt: LocalTime = ALL_DAY_REMINDER): Pair<LocalDateTime, LocalTime?>? {
         val day = dueDate ?: return null
@@ -95,7 +101,9 @@ data class Task(
             val at = day.atTime(allDayAt)
             return if (wantsReminder(null) && at > now) at to null else null
         }
-        val time = times.firstOrNull { wantsReminder(it) && day.atTime(it) > now } ?: return null
+        val time = times.firstOrNull { wantsReminder(it) && day.atTime(it) > now }
+            // A part-done day won't be finished: it is left once it's gone, so remind about the next day.
+            ?: return leaveGoneDay(day.plusDays(1))?.nextReminder(now, allDayAt)
         return day.atTime(time) to time
     }
 

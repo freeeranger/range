@@ -24,6 +24,8 @@ class ReminderReceiver : BroadcastReceiver() {
             try {
                 when (intent.action) {
                     ACTION_REMIND -> {
+                        // A reminder for a repeat's next day can come before the app has moved it there.
+                        container.repository.leaveGoneDays()
                         // Skip it if the task was ticked off or moved since the alarm was set.
                         container.repository.get(taskId)
                             ?.takeIf { it.dueDate == moment.date && it.wantsReminder(moment.time) }

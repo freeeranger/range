@@ -67,6 +67,11 @@ class TaskListViewModel(private val repository: TaskRepository) : ViewModel() {
         }
     }
 
+    /** Ends the days that went by part done, so today starts fresh. */
+    fun leaveGoneDays() {
+        viewModelScope.launch { repository.leaveGoneDays() }
+    }
+
     fun reopen(id: Long) {
         viewModelScope.launch { repository.reopen(id) }
     }

@@ -23,6 +23,7 @@ data class Backup(val tasks: List<Task>, val completions: List<Completion>) {
                     dueDate = it.dueDate?.toString(),
                     times = it.times.map(LocalTime::toString),
                     doneCount = it.doneCount,
+                    lastTickAt = it.lastTickAt?.toEpochMilli(),
                     repeat = it.repeat,
                     occurrence = it.occurrence,
                     completedAt = it.completedAt?.toEpochMilli(),
@@ -31,36 +32,46 @@ data class Backup(val tasks: List<Task>, val completions: List<Completion>) {
                     createdAt = it.createdAt.toEpochMilli(),
                 )
             },
-            completions = completions.map { BackupFile.CompletionRow(it.id, it.taskId, it.day.toString(), it.at.toEpochMilli()) },
+            completions = completions.map {
+                BackupFile.CompletionRow(it.id, it.taskId, it.day.toString(), it.at.toEpochMilli(), steps = it.steps, ticks = it.ticks)
+            },
         ),
     )
 
     companion object {
-        const val FORMAT = 1
+        /** 2: history rows say how many ticks their day needed and got, so part-done days come along; tasks say when their last tick was. */
+        const val FORMAT = 2
         private val json = Json { ignoreUnknownKeys = true }
 
         /** Reads a backup file, or returns null if it isn't one this version understands. */
         fun decode(text: String): Backup? = runCatching {
             val file = json.decodeFromString(BackupFile.serializer(), text)
             require(file.format in 1..FORMAT)
+            val tasks = file.tasks.map {
+                Task(
+                    id = it.id,
+                    title = it.title,
+                    details = it.details,
+                    dueDate = it.dueDate?.let(LocalDate::parse),
+                    times = it.times.map(LocalTime::parse).sorted(),
+                    doneCount = it.doneCount,
+                    lastTickAt = it.lastTickAt?.let(Instant::ofEpochMilli),
+                    repeat = it.repeat,
+                    occurrence = it.occurrence,
+                    completedAt = it.completedAt?.let(Instant::ofEpochMilli),
+                    lastDoneAt = it.lastDoneAt?.let(Instant::ofEpochMilli),
+                    lastDoneDay = it.lastDoneDay?.let(LocalDate::parse),
+                    createdAt = Instant.ofEpochMilli(it.createdAt),
+                )
+            }
+            // Format 1 only had finished days, as many ticks as the task has times.
+            val steps = tasks.associate { it.id to it.steps }
             Backup(
-                tasks = file.tasks.map {
-                    Task(
-                        id = it.id,
-                        title = it.title,
-                        details = it.details,
-                        dueDate = it.dueDate?.let(LocalDate::parse),
-                        times = it.times.map(LocalTime::parse).sorted(),
-                        doneCount = it.doneCount,
-                        repeat = it.repeat,
-                        occurrence = it.occurrence,
-                        completedAt = it.completedAt?.let(Instant::ofEpochMilli),
-                        lastDoneAt = it.lastDoneAt?.let(Instant::ofEpochMilli),
-                        lastDoneDay = it.lastDoneDay?.let(LocalDate::parse),
-                        createdAt = Instant.ofEpochMilli(it.createdAt),
-                    )
+                tasks = tasks,
+                completions = file.completions.map {
+                    val needed = it.steps ?: steps[it.taskId] ?: 1
+                    Completion(it.id, it.taskId, LocalDate.parse(it.day), Instant.ofEpochMilli(it.at), steps = needed, ticks = it.ticks ?: needed)
                 },
-                completions = file.completions.map { Completion(it.id, it.taskId, LocalDate.parse(it.day), Instant.ofEpochMilli(it.at)) },
             )
         }.getOrNull()
     }
@@ -81,6 +92,8 @@ private data class BackupFile(
         val dueDate: String?,
         val times: List<String>,
         val doneCount: Int,
+        /** Came with format 2. */
+        val lastTickAt: Long? = null,
         /** The repeat rule as the database already stores it, a JSON shape that only grows. */
         val repeat: Repeat?,
         val occurrence: Int,
@@ -90,6 +103,14 @@ private data class BackupFile(
         val createdAt: Long,
     )
 
+    /** [steps] and [ticks] came with format 2. */
     @Serializable
-    data class CompletionRow(val id: Long, val taskId: Long, val day: String, val at: Long)
+    data class CompletionRow(
+        val id: Long,
+        val taskId: Long,
+        val day: String,
+        val at: Long,
+        val steps: Int? = null,
+        val ticks: Int? = null,
+    )
 }

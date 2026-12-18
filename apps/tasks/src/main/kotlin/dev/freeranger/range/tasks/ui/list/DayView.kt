@@ -13,10 +13,13 @@ import java.time.LocalTime
  * What the list shows for one day. Today has every section. A later day lists what falls on it,
  * including each repeat of a repeating task, which can't be ticked off early, and every undated
  * task: those stay on every day until they're done. An earlier day lists what was ticked off on
- * it, and what was due then but [missed], which can still be ticked off for that day.
+ * it, and what was due then but [missed], which can still be ticked off for that day; a day that
+ * went by part done is missed too, with its ticks in [missedTicks].
  */
 data class DayView(
     val missed: List<Task> = emptyList(),
+    /** Ticks a missed task got that day, for those that went by part done. */
+    val missedTicks: Map<Long, Int> = emptyMap(),
     val overdue: List<Task> = emptyList(),
     val due: List<Task> = emptyList(),
     val anytime: List<Task> = emptyList(),
@@ -32,7 +35,10 @@ fun dayView(tasks: List<Task>, completions: List<Completion>, day: LocalDate, to
             anytime = tasks.filter { it.dueDate == null && !it.isCompleted }.sortedBy { it.createdAt },
         )
     }
-    if (day < today) return DayView(missed = missedOn(day, tasks, completions), completed = completedOn(day, tasks, completions))
+    if (day < today) {
+        val partDone = completions.filter { it.day == day && !it.isFinished }.associate { it.taskId to it.ticks }
+        return DayView(missed = missedOn(day, tasks, completions), missedTicks = partDone, completed = completedOn(day, tasks, completions))
+    }
 
     val open = tasks.filterNot { it.isDone(today) }
     val view = DayView(
@@ -48,15 +54,15 @@ fun dayView(tasks: List<Task>, completions: List<Completion>, day: LocalDate, to
 /** What was ticked off on [day], latest first; a task finished twice that day is listed once. */
 private fun completedOn(day: LocalDate, tasks: List<Task>, completions: List<Completion>): List<Task> {
     val byId = tasks.associateBy { it.id }
-    return completions.filter { it.day == day }
+    return completions.filter { it.day == day && it.isFinished }
         .sortedByDescending { it.at }
         .distinctBy { it.taskId }
         .mapNotNull { byId[it.taskId] }
 }
 
-/** What fell on [day], already gone, and wasn't ticked off for it. */
+/** What fell on [day], already gone, and wasn't ticked off for it, or only part of it was. */
 private fun missedOn(day: LocalDate, tasks: List<Task>, completions: List<Completion>): List<Task> {
-    val done = completions.filter { it.day == day }.mapTo(HashSet()) { it.taskId }
+    val done = completions.filter { it.day == day && it.isFinished }.mapTo(HashSet()) { it.taskId }
     return tasks.filter { it.id !in done && it.wasDueOn(day) }.sortedWith(timeOrder)
 }
 
@@ -68,7 +74,7 @@ private fun missedOn(day: LocalDate, tasks: List<Task>, completions: List<Comple
 fun markedDays(tasks: List<Task>, completions: List<Completion>, today: LocalDate, from: LocalDate, until: LocalDate): Set<LocalDate> = buildSet {
     val counted = tasks.filterNot { it.isEveryDay }
     val countedIds = counted.mapTo(HashSet()) { it.id }
-    completions.forEach { if (it.day < today && it.day in from..until && it.taskId in countedIds) add(it.day) }
+    completions.forEach { if (it.isFinished && it.day < today && it.day in from..until && it.taskId in countedIds) add(it.day) }
     if (until < today) return@buildSet
     counted.forEach { task ->
         when {

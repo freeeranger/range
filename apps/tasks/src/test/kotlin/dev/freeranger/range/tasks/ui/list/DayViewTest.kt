@@ -164,4 +164,18 @@ class DayViewTest {
         val history = listOf(ticked(gym, thursday.atTime(18, 0)), ticked(rent, friday.minusDays(3).atTime(9, 0)))
         assertEquals(setOf(thursday, friday.minusDays(3)), markedDays(listOf(gym, rent), history, friday, friday.minusDays(7), thursday))
     }
+
+    @Test
+    fun `a day that went by part done is missed, with its ticks, and marks nothing`() {
+        val thursday = friday.minusDays(1)
+        // Started on Thursday, and moved on to Friday at midnight with one of Thursday's two ticks.
+        val moved = task(7, "Take vitamins", Schedule(thursday, listOf(morning, LocalTime.of(20, 0)), Repeat(anchor = thursday)))
+        val partDone = Completion(taskId = moved.id, day = thursday, at = instant(friday.atStartOfDay()), steps = 2, ticks = 1)
+
+        val view = dayView(listOf(moved), listOf(partDone), thursday, friday)
+        assertEquals(listOf(moved), view.missed)
+        assertEquals(mapOf(moved.id to 1), view.missedTicks)
+        assertEquals(emptyList<Task>(), view.completed)
+        assertEquals(emptySet<LocalDate>(), markedDays(listOf(gym), listOf(partDone.copy(taskId = gym.id)), friday, thursday, thursday))
+    }
 }

@@ -95,4 +95,26 @@ class MigrationTest {
         )
         connection.close()
     }
+
+    @Test
+    fun `4 to 5 gives every finished day as many ticks as its task has times`() = runTest {
+        helper.createDatabase(4).apply {
+            execSQL(
+                "INSERT INTO tasks (id, title, details, dueDate, times, doneCount, repeat, occurrence, completedAt, lastDoneAt, lastDoneDay, createdAt) VALUES " +
+                    "(1, 'Take vitamins', '', 20385, '08:00,12:00,20:00', 0, '{}', 2, NULL, 5, 20384, 0), " +
+                    "(2, 'Pay rent', '', 20384, '', 1, NULL, 1, 7, NULL, NULL, 0)",
+            )
+            execSQL("INSERT INTO completions (id, taskId, day, at) VALUES (1, 1, 20384, 5), (2, 2, 20384, 7)")
+            close()
+        }
+
+        val connection = helper.runMigrationsAndValidate(5)
+        val rows = buildList {
+            connection.prepare("SELECT taskId, steps, ticks FROM completions ORDER BY taskId").use {
+                while (it.step()) add(Triple(it.getLong(0), it.getLong(1), it.getLong(2)))
+            }
+        }
+        assertEquals(listOf(Triple(1L, 3L, 3L), Triple(2L, 1L, 1L)), rows)
+        connection.close()
+    }
 }

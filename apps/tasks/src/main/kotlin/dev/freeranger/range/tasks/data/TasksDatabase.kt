@@ -16,6 +16,7 @@ import androidx.room3.Update
 import androidx.room3.migration.AutoMigrationSpec
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.sqlite.execSQL
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
 import java.time.Instant
@@ -59,6 +60,9 @@ abstract class TaskDao {
     @Query("SELECT * FROM completions WHERE taskId = :taskId")
     abstract suspend fun completionsOf(taskId: Long): List<Completion>
 
+    @Query("SELECT * FROM completions WHERE taskId = :taskId")
+    abstract fun observeCompletionsOf(taskId: Long): Flow<List<Completion>>
+
     @Insert
     abstract suspend fun insertTasks(tasks: List<Task>)
 
@@ -99,6 +103,9 @@ abstract class TaskDao {
     @Query("UPDATE completions SET day = :day WHERE id = :id")
     abstract suspend fun moveCompletion(id: Long, day: LocalDate)
 
+    @Query("UPDATE completions SET ticks = :ticks WHERE id = :id")
+    abstract suspend fun setTicks(id: Long, ticks: Int)
+
     /** Saves a task together with the change to its history, so the two never disagree. */
     @Transaction
     open suspend fun update(task: Task, finished: Completion?, undone: Instant?) {
@@ -110,12 +117,13 @@ abstract class TaskDao {
 
 @Database(
     entities = [Task::class, Completion::class],
-    version = 4,
+    version = 5,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = TasksDatabase.OneRowPerSeries::class),
         AutoMigration(from = 2, to = 3, spec = TasksDatabase.TimesAreReminders::class),
         AutoMigration(from = 3, to = 4, spec = TasksDatabase.CompletionHistory::class),
+        AutoMigration(from = 4, to = 5, spec = TasksDatabase.PartDoneDays::class),
     ],
 )
 @ColumnTypeConverters(Converters::class)
@@ -157,6 +165,26 @@ abstract class TasksDatabase : RoomDatabase() {
                     it.reset()
                 }
             }
+        }
+    }
+
+    /**
+     * v5: the history also keeps part-done days, so each row says how many ticks its day needed and
+     * got. Every row so far is a finished day, needing as many ticks as its task has times (at least one).
+     * Tasks remember when their last tick was, so late ticks can be told from a day left part done.
+     */
+    class PartDoneDays : AutoMigrationSpec {
+        override suspend fun onPostMigrate(connection: SQLiteConnection) {
+            // Times are stored as "08:00,20:00": one more time than there are commas.
+            connection.execSQL(
+                """
+                UPDATE completions SET steps = coalesce((
+                    SELECT CASE WHEN times = '' THEN 1 ELSE length(times) - length(replace(times, ',', '')) + 1 END
+                    FROM tasks WHERE tasks.id = completions.taskId
+                ), 1)
+                """.trimIndent(),
+            )
+            connection.execSQL("UPDATE completions SET ticks = steps")
         }
     }
 

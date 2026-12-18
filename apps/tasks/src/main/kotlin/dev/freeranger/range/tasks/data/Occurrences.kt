@@ -54,7 +54,7 @@ fun Repeat.firstDate(from: LocalDate): LocalDate? = if (matches(from)) from else
  * keeps the chosen day even if it has passed, since the user asked for it.
  */
 fun Task.withSchedule(schedule: Schedule?, now: LocalDateTime): Task {
-    val reset = copy(doneCount = 0, occurrence = 1, lastDoneAt = null, lastDoneDay = null)
+    val reset = copy(doneCount = 0, lastTickAt = null, occurrence = 1, lastDoneAt = null, lastDoneDay = null)
     if (schedule == null) return reset.copy(dueDate = null, times = emptyList(), repeat = null)
 
     val times = schedule.times.distinct().sorted()
@@ -112,6 +112,7 @@ fun Task.rescheduled(schedule: Schedule?, now: LocalDateTime): Task {
         repeat = repeat,
         occurrence = repeat.indexOf(day),
         doneCount = if (stays) doneCount.coerceAtMost(steps - 1) else 0,
+        lastTickAt = lastTickAt.takeIf { stays && doneCount.coerceAtMost(steps - 1) > 0 },
         lastDoneAt = lastDoneAt.takeIf { keepsLastDone },
         lastDoneDay = lastDoneDay.takeIf { keepsLastDone },
     )
@@ -156,7 +157,7 @@ fun Repeat.lastDay(): LocalDate? {
 
 /** Ticks off once. The last tick of the day finishes it. */
 fun Task.check(now: LocalDateTime, at: Instant): Task =
-    if (doneCount + 1 >= steps) finishDay(now, at) else copy(doneCount = doneCount + 1)
+    if (doneCount + 1 >= steps) finishDay(now, at) else copy(doneCount = doneCount + 1, lastTickAt = at)
 
 /** Takes back one tick on the current day. */
 fun Task.uncheck(): Task = if (doneCount > 0 && !isCompleted) copy(doneCount = doneCount - 1) else this
@@ -166,32 +167,50 @@ fun Task.uncheck(): Task = if (doneCount > 0 && !isCompleted) copy(doneCount = d
  * its next day, skipping days already in the past so a late tick doesn't leave a backlog.
  */
 fun Task.finishDay(now: LocalDateTime, at: Instant): Task {
-    val repeat = repeat
     val day = dueDate
-    if (repeat == null || day == null) return copy(doneCount = steps, completedAt = at)
+    if (repeat == null || day == null) return copy(doneCount = steps, lastTickAt = null, completedAt = at)
+    val (next, index) = nextDayFrom(now.toLocalDate())
+        // The series is over.
+        ?: return copy(doneCount = steps, lastTickAt = null, completedAt = at, lastDoneAt = at, lastDoneDay = day)
+    return copy(dueDate = next, doneCount = 0, lastTickAt = null, occurrence = index, lastDoneAt = at, lastDoneDay = day)
+}
 
-    val today = now.toLocalDate()
-    var next: LocalDate = day
+/**
+ * A repeat whose day went by with only some of its ticks: that day is over, part done, and the
+ * task moves on to its next day from [today] on, so the next tick counts for that day rather than
+ * finishing the old one. Null when nothing moves: a day with no ticks stays overdue until it's
+ * ticked off, as one-off tasks do, and ticks made late, after it went by, are finishing it off.
+ * A part-done last day of a series stays too.
+ */
+fun Task.leaveGoneDay(today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Task? {
+    val day = dueDate ?: return null
+    if (repeat == null || isCompleted || doneCount == 0 || day >= today) return null
+    if (lastTickAt != null && lastTickAt.atZone(zone).toLocalDate() > day) return null
+    val (next, index) = nextDayFrom(today) ?: return null
+    return copy(dueDate = next, doneCount = 0, lastTickAt = null, occurrence = index)
+}
+
+/** A repeat's first day from [today] on after the one it is on, with its number in the series, or null once the series is over. */
+private fun Task.nextDayFrom(today: LocalDate): Pair<LocalDate, Int>? {
+    val repeat = repeat ?: return null
+    var next = dueDate ?: return null
     var index = occurrence
     while (true) {
-        next = repeat.nextDate(next) ?: break
+        next = repeat.nextDate(next) ?: return null
         index++
-        if (!repeat.end.allows(next, index)) break
-        if (next >= today) {
-            return copy(dueDate = next, doneCount = 0, occurrence = index, lastDoneAt = at, lastDoneDay = day)
-        }
+        if (!repeat.end.allows(next, index)) return null
+        if (next >= today) return next to index
     }
-    // The series is over.
-    return copy(doneCount = steps, completedAt = at, lastDoneAt = at, lastDoneDay = day)
 }
 
 /** Undoes the last finished day, for tasks shown under Completed: takes back that day's last tick. */
 fun Task.reopen(): Task {
-    if (isCompleted) return copy(completedAt = null, doneCount = steps - 1, lastDoneAt = null, lastDoneDay = null)
+    if (isCompleted) return copy(completedAt = null, doneCount = steps - 1, lastTickAt = null, lastDoneAt = null, lastDoneDay = null)
     val day = lastDoneDay ?: return this
     return copy(
         dueDate = day,
         doneCount = steps - 1,
+        lastTickAt = null,
         occurrence = (occurrence - 1).coerceAtLeast(1),
         lastDoneAt = null,
         lastDoneDay = null,

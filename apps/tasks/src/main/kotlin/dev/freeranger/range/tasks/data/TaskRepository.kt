@@ -23,10 +23,13 @@ class TaskRepository(
 ) {
     val tasks: Flow<List<Task>> = dao.observeAll()
 
-    /** Every finished day, for listing what was ticked off on each day. */
+    /** Every finished or part-done day, for listing what was ticked off on each day. */
     val completions: Flow<List<Completion>> = dao.observeCompletions()
 
     fun task(id: Long): Flow<Task?> = dao.observe(id)
+
+    /** One task's finished and part-done days, for its page. */
+    fun history(id: Long): Flow<List<Completion>> = dao.observeCompletionsOf(id)
 
     suspend fun get(id: Long): Task? = dao.get(id)
 
@@ -60,6 +63,8 @@ class TaskRepository(
      * from a past day's page, else on the day a repeat was for or the day a one-off was done.
      */
     suspend fun check(id: Long, on: LocalDate? = null): Task? {
+        // A tick from today's list is for today, never for a part-done day that has gone by.
+        if (on == null) dao.get(id)?.let { leaveGoneDay(it) }
         val before = dao.get(id) ?: return null
         change(id, on = on) { if (canCheck(today())) check(now(), clock().instant()) else this }
         return before
@@ -70,28 +75,58 @@ class TaskRepository(
      * it: the task stays where it is, only the history changes. Returns what was logged for Undo, or
      * null if the day wasn't one of the task's or is already logged.
      *
-     * Late ticks used to be logged under the day they were made. If the task's last finished day is
-     * this one but was logged under another, that row is moved here instead of adding a second.
+     * A day that went by part done is finished off. Late ticks used to be logged under the day they
+     * were made: if the task's last finished day is this one but was logged under another, that row
+     * is moved here instead of adding a second.
      */
     suspend fun backfill(id: Long, day: LocalDate): Backfilled? {
         val task = dao.get(id) ?: return null
         val sittingOnIt = !task.isCompleted && task.dueDate == day
         if (day >= today() || sittingOnIt || !task.wasDueOn(day, clock().zone)) return null
         val history = dao.completionsOf(id)
+        val partDone = history.firstOrNull { it.day == day && !it.isFinished }
+        if (partDone != null) {
+            dao.setTicks(partDone.id, partDone.steps)
+            return Backfilled(partDone.copy(ticks = partDone.steps), ticksBefore = partDone.ticks)
+        }
         if (history.any { it.day == day }) return null
         val misfiled = history.firstOrNull { task.lastDoneDay == day && it.at == task.lastDoneAt }
         if (misfiled != null) {
             dao.moveCompletion(misfiled.id, day)
             return Backfilled(misfiled.copy(day = day), movedFrom = misfiled.day)
         }
-        val completion = Completion(taskId = id, day = day, at = clock().instant())
+        val completion = Completion(taskId = id, day = day, at = clock().instant(), steps = task.steps)
         return Backfilled(completion.copy(id = dao.insertCompletion(completion)))
     }
 
     /** Undoes [backfill]. */
     suspend fun unbackfill(backfilled: Backfilled) {
+        val id = backfilled.completion.id
         val from = backfilled.movedFrom
-        if (from != null) dao.moveCompletion(backfilled.completion.id, from) else dao.deleteCompletion(backfilled.completion.id)
+        val ticks = backfilled.ticksBefore
+        when {
+            ticks != null -> dao.setTicks(id, ticks)
+            from != null -> dao.moveCompletion(id, from)
+            else -> dao.deleteCompletion(id)
+        }
+    }
+
+    /**
+     * Ends every repeat's day that went by part done: the day is logged with the ticks it got and
+     * the task moves on to today or its next day. Run at launch, when the day changes, and when a
+     * reminder fires, so a day's ticks never spill over into the next.
+     */
+    suspend fun leaveGoneDays() {
+        dao.openWithDueDate().forEach { leaveGoneDay(it) }
+    }
+
+    private suspend fun leaveGoneDay(task: Task) {
+        val day = task.dueDate ?: return
+        val moved = task.leaveGoneDay(today(), clock().zone) ?: return
+        val logged = Completion(taskId = task.id, day = day, at = clock().instant(), steps = task.steps, ticks = task.doneCount)
+        dao.update(moved, logged, undone = null)
+        reminders.cancel(task.id)
+        reminders.sync(moved)
     }
 
     /** Takes back one tick on the task's current day. */
@@ -112,8 +147,9 @@ class TaskRepository(
      * The notification's Complete button: one tick. Ignored if the task has moved to another day
      * since the notification was posted, so a stale notification can't tick off the wrong day.
      */
-    suspend fun completeFromReminder(id: Long, date: LocalDate) = change(id) {
-        if (dueDate == date && canCheck(today())) check(now(), clock().instant()) else this
+    suspend fun completeFromReminder(id: Long, date: LocalDate) {
+        dao.get(id)?.let { leaveGoneDay(it) }
+        change(id) { if (dueDate == date && canCheck(today())) check(now(), clock().instant()) else this }
     }
 
     /** Re-registers the task's next reminder, after one has fired. */
@@ -136,8 +172,12 @@ class TaskRepository(
         reminders.sync(deleted.task)
     }
 
-    /** Re-registers every reminder. Alarms don't survive reboots, and time changes can move them. */
+    /**
+     * Re-registers every reminder. Alarms don't survive reboots, and time changes can move them.
+     * Leaves part-done days that have gone by first, so their tasks remind about their new day.
+     */
     suspend fun syncAllReminders() {
+        leaveGoneDays()
         dao.openWithDueDate().forEach { reminders.sync(it) }
     }
 
@@ -175,7 +215,7 @@ class TaskRepository(
         val undone = was?.takeIf { now == null || now < it }
         val finished = now?.takeIf { was == null || it > was }?.let {
             val day = on ?: after.lastDoneDay.takeIf { after.repeat != null } ?: it.atZone(clock().zone).toLocalDate()
-            Completion(taskId = after.id, day = day, at = it)
+            Completion(taskId = after.id, day = day, at = it, steps = before.steps)
         }
         dao.update(after, finished, undone)
     }
@@ -185,8 +225,11 @@ class TaskRepository(
     private fun today() = LocalDate.now(clock())
 }
 
-/** A day logged after the fact: a new row, or one moved here [movedFrom] the day a late tick was logged under. */
-data class Backfilled(val completion: Completion, val movedFrom: LocalDate? = null)
+/**
+ * A day logged after the fact: a new row, one moved here [movedFrom] the day a late tick was logged
+ * under, or a part-done day finished off, which had [ticksBefore].
+ */
+data class Backfilled(val completion: Completion, val movedFrom: LocalDate? = null, val ticksBefore: Int? = null)
 
 /** A deleted task and its history of finished days, kept for Undo. */
 data class Deleted(val task: Task, val history: List<Completion>)
