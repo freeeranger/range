@@ -7,26 +7,27 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 /**
- * An app's own colours, used when Material You is off (or the phone doesn't support it):
- * one Tailwind colour scale on neutral greys, in a light and a dark variant.
+ * An app's own colours, used unless Material You is turned on: one accent on neutral greys, in a
+ * light and a dark variant. The greys are untinted, as in design tools: the page, raised cards on
+ * it and fields in those cards, with the accent kept for what is selected or primary.
  */
 @Immutable
 data class RangeAccent(val light: ColorScheme, val dark: ColorScheme)
 
 object RangeAccents {
-    /** Tailwind indigo. */
+    /** A clear sky blue, the colour of a selection in a design tool. */
     val Tasks = RangeAccent(
         light = rangeLight(
-            primary = Color(0xFF4F46E5),
-            container = Color(0xFFE0E7FF),
-            onContainer = Color(0xFF312E81),
+            primary = Color(0xFF0C8CE9),
+            container = Color(0xFFE5F4FF),
+            onContainer = Color(0xFF0B4A7A),
         ),
         dark = rangeDark(
-            primary = Color(0xFFA5B4FC),
-            onPrimary = Color(0xFF1E1B4B),
-            container = Color(0xFF3730A3),
-            onContainer = Color(0xFFE0E7FF),
-            selection = Color(0xFF312E81),
+            primary = Color(0xFF0D99FF),
+            onPrimary = Color.White,
+            container = Color(0xFF123A57),
+            onContainer = Color(0xFFD6EDFF),
+            selection = Color(0xFF123A57),
         ),
     )
 
@@ -87,34 +88,37 @@ private fun rangeLight(primary: Color, container: Color, onContainer: Color) = l
     inversePrimary = container,
     secondary = primary,
     onSecondary = Color.White,
-    secondaryContainer = container,
-    onSecondaryContainer = onContainer,
+    // Selected segments, chips and tabs: raised in grey, not tinted.
+    secondaryContainer = Color(0xFFFFFFFF),
+    onSecondaryContainer = Color(0xFF1E1E1E),
     tertiary = primary,
     onTertiary = Color.White,
     tertiaryContainer = container,
     onTertiaryContainer = onContainer,
-    background = Color(0xFFFAFAFA),
-    onBackground = Color(0xFF171717),
-    surface = Color(0xFFFAFAFA),
-    onSurface = Color(0xFF171717),
-    surfaceVariant = Color(0xFFE5E5E5),
-    onSurfaceVariant = Color(0xFF525252),
-    surfaceTint = primary,
-    inverseSurface = Color(0xFF262626),
+    background = Color(0xFFF5F5F5),
+    onBackground = Color(0xFF1E1E1E),
+    surface = Color(0xFFF5F5F5),
+    onSurface = Color(0xFF1E1E1E),
+    surfaceVariant = Color(0xFFEBEBEB),
+    onSurfaceVariant = Color(0xFF6E6E6E),
+    surfaceTint = Color.Transparent,
+    inverseSurface = Color(0xFF2C2C2C),
     inverseOnSurface = Color(0xFFF5F5F5),
-    surfaceBright = Color(0xFFFAFAFA),
-    surfaceDim = Color(0xFFDADADA),
+    surfaceBright = Color.White,
+    surfaceDim = Color(0xFFE6E6E6),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF5F5F5),
-    surfaceContainer = Color(0xFFEFEFEF),
-    surfaceContainerHigh = Color(0xFFE8E8E8),
-    surfaceContainerHighest = Color(0xFFE2E2E2),
-    outline = Color(0xFF737373),
-    outlineVariant = Color(0xFFD4D4D4),
-    error = Color(0xFFDC2626),
+    surfaceContainerLow = Color(0xFFFAFAFA),
+    // Cards.
+    surfaceContainer = Color.White,
+    // Fields and pressed rows inside cards.
+    surfaceContainerHigh = Color(0xFFEFEFEF),
+    surfaceContainerHighest = Color(0xFFE6E6E6),
+    outline = Color(0xFFB3B3B3),
+    outlineVariant = Color(0xFFE6E6E6),
+    error = Color(0xFFE5391D),
     onError = Color.White,
-    errorContainer = Color(0xFFFEE2E2),
-    onErrorContainer = Color(0xFF7F1D1D),
+    errorContainer = Color(0xFFFFE2DB),
+    onErrorContainer = Color(0xFF7A1A08),
 )
 
 private fun rangeDark(primary: Color, onPrimary: Color, container: Color, onContainer: Color, selection: Color) = darkColorScheme(
@@ -125,42 +129,48 @@ private fun rangeDark(primary: Color, onPrimary: Color, container: Color, onCont
     inversePrimary = container,
     secondary = primary,
     onSecondary = onPrimary,
-    secondaryContainer = selection,
-    onSecondaryContainer = onContainer,
+    // Selected segments, chips and tabs: raised in grey, not tinted.
+    secondaryContainer = Color(0xFF444444),
+    onSecondaryContainer = Color.White,
     tertiary = primary,
     onTertiary = onPrimary,
-    tertiaryContainer = container,
+    tertiaryContainer = selection,
     onTertiaryContainer = onContainer,
-    background = Color(0xFF121212),
-    onBackground = Color(0xFFE5E5E5),
-    surface = Color(0xFF121212),
-    onSurface = Color(0xFFE5E5E5),
-    surfaceVariant = Color(0xFF333333),
+    background = Color(0xFF1E1E1E),
+    onBackground = Color.White,
+    surface = Color(0xFF1E1E1E),
+    onSurface = Color.White,
+    surfaceVariant = Color(0xFF383838),
     onSurfaceVariant = Color(0xFFA3A3A3),
-    surfaceTint = primary,
-    inverseSurface = Color(0xFFE5E5E5),
-    inverseOnSurface = Color(0xFF171717),
+    surfaceTint = Color.Transparent,
+    inverseSurface = Color(0xFFF5F5F5),
+    inverseOnSurface = Color(0xFF1E1E1E),
     surfaceBright = Color(0xFF383838),
-    surfaceDim = Color(0xFF121212),
-    surfaceContainerLowest = Color(0xFF0D0D0D),
-    surfaceContainerLow = Color(0xFF1A1A1A),
-    surfaceContainer = Color(0xFF1E1E1E),
-    surfaceContainerHigh = Color(0xFF282828),
-    // Not surfaceVariant's colour: Material picks a card's text colour by matching its colour,
-    // and surfaceVariant comes first, which would make card text the dimmer onSurfaceVariant.
-    surfaceContainerHighest = Color(0xFF363636),
-    outline = Color(0xFF8A8A8A),
-    outlineVariant = Color(0xFF3A3A3A),
-    error = Color(0xFFF87171),
-    onError = Color(0xFF450A0A),
-    errorContainer = Color(0xFF7F1D1D),
-    onErrorContainer = Color(0xFFFEE2E2),
+    surfaceDim = Color(0xFF1E1E1E),
+    surfaceContainerLowest = Color(0xFF181818),
+    surfaceContainerLow = Color(0xFF252525),
+    // Cards.
+    surfaceContainer = Color(0xFF2C2C2C),
+    // Fields and pressed rows inside cards.
+    surfaceContainerHigh = Color(0xFF383838),
+    surfaceContainerHighest = Color(0xFF404040),
+    outline = Color(0xFF6B6B6B),
+    outlineVariant = Color(0xFF3D3D3D),
+    error = Color(0xFFFF6B4A),
+    onError = Color(0xFF3A0B00),
+    errorContainer = Color(0xFF5C1A0A),
+    onErrorContainer = Color(0xFFFFDAD1),
 )
 
-/** Dark mode on a true black page, for OLED screens. Raised surfaces keep their colour so they still stand out. */
+/** Dark mode on a true black page, for OLED screens. Cards and fields step down so they don't glare. */
 internal fun ColorScheme.pureBlack(): ColorScheme = copy(
     background = Color.Black,
     surface = Color.Black,
     surfaceDim = Color.Black,
     surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF141414),
+    surfaceContainer = Color(0xFF1A1A1A),
+    surfaceContainerHigh = Color(0xFF262626),
+    surfaceContainerHighest = Color(0xFF303030),
+    outlineVariant = Color(0xFF2A2A2A),
 )

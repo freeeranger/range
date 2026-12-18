@@ -10,11 +10,11 @@ import kotlinx.coroutines.flow.map
 
 enum class ThemeMode { System, Light, Dark }
 
-/** How the app looks. The defaults follow the phone: its dark mode setting and its wallpaper colours. */
+/** How the app looks. The defaults follow the phone's dark mode setting, in the app's own colours. */
 data class RangeAppearance(
     val theme: ThemeMode = ThemeMode.System,
     /** Material You: colours taken from the wallpaper instead of the app's own. */
-    val dynamicColor: Boolean = true,
+    val dynamicColor: Boolean = false,
     /** A true black page in dark mode, for OLED screens. */
     val pureBlack: Boolean = false,
 )
@@ -28,7 +28,7 @@ class RangeAppearanceStore(context: Context) {
     val appearance: Flow<RangeAppearance> = store.data.map { prefs ->
         RangeAppearance(
             theme = prefs[THEME]?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: ThemeMode.System,
-            dynamicColor = prefs[DYNAMIC_COLOR] ?: true,
+            dynamicColor = prefs[DYNAMIC_COLOR] ?: false,
             pureBlack = prefs[PURE_BLACK] ?: false,
         )
     }
@@ -43,7 +43,8 @@ class RangeAppearanceStore(context: Context) {
 
     private companion object {
         val THEME = stringPreferencesKey("theme")
-        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        // Off by default since the neutral redesign: a new key, so a choice made before it starts over.
+        val DYNAMIC_COLOR = booleanPreferencesKey("material_you")
         val PURE_BLACK = booleanPreferencesKey("pure_black")
     }
 }

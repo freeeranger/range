@@ -1,7 +1,9 @@
 package dev.freeranger.range.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -13,46 +15,60 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.freeranger.range.ui.R
 import dev.freeranger.range.ui.settings.RangeAppearance
 import dev.freeranger.range.ui.settings.ThemeMode
 
-private fun spaceGrotesk(weight: Int) = Font(
-    resId = R.font.space_grotesk,
+private fun inter(weight: Int) = Font(
+    resId = R.font.inter,
     weight = FontWeight(weight),
     variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
 )
 
-/** Space Grotesk ships as one variable font (300–700), so every weight comes from the same file. */
-val SpaceGrotesk = FontFamily(
-    spaceGrotesk(300),
-    spaceGrotesk(400),
-    spaceGrotesk(500),
-    spaceGrotesk(600),
-    spaceGrotesk(700),
+/** Inter ships as one variable font (100–900), so every weight comes from the same file. */
+val Inter = FontFamily(
+    inter(400),
+    inter(500),
+    inter(600),
+    inter(700),
 )
 
-/** Material's type scale, set in Space Grotesk. */
+/**
+ * Material's type scale in Inter, tightened the way Inter likes it: headings semibold with
+ * negative tracking, body text a touch tighter, labels medium.
+ */
 private val RangeTypography = Typography().run {
-    fun TextStyle.range() = copy(fontFamily = SpaceGrotesk)
+    fun TextStyle.range(weight: FontWeight, tracking: Double) =
+        copy(fontFamily = Inter, fontWeight = weight, letterSpacing = (fontSize.value * tracking).sp)
     copy(
-        displayLarge = displayLarge.range(),
-        displayMedium = displayMedium.range(),
-        displaySmall = displaySmall.range(),
-        headlineLarge = headlineLarge.range(),
-        headlineMedium = headlineMedium.range(),
-        headlineSmall = headlineSmall.range(),
-        titleLarge = titleLarge.range(),
-        titleMedium = titleMedium.range(),
-        titleSmall = titleSmall.range(),
-        bodyLarge = bodyLarge.range(),
-        bodyMedium = bodyMedium.range(),
-        bodySmall = bodySmall.range(),
-        labelLarge = labelLarge.range(),
-        labelMedium = labelMedium.range(),
-        labelSmall = labelSmall.range(),
+        displayLarge = displayLarge.range(FontWeight.Normal, -0.03),
+        displayMedium = displayMedium.range(FontWeight.Normal, -0.03),
+        displaySmall = displaySmall.range(FontWeight.Normal, -0.025),
+        headlineLarge = headlineLarge.range(FontWeight.SemiBold, -0.025),
+        headlineMedium = headlineMedium.range(FontWeight.SemiBold, -0.025),
+        headlineSmall = headlineSmall.range(FontWeight.SemiBold, -0.02),
+        titleLarge = titleLarge.range(FontWeight.SemiBold, -0.017),
+        titleMedium = titleMedium.range(FontWeight.SemiBold, -0.011),
+        titleSmall = titleSmall.range(FontWeight.SemiBold, -0.006),
+        bodyLarge = bodyLarge.range(FontWeight.Normal, -0.011),
+        bodyMedium = bodyMedium.range(FontWeight.Normal, -0.006),
+        bodySmall = bodySmall.range(FontWeight.Normal, 0.0),
+        labelLarge = labelLarge.range(FontWeight.Medium, -0.006),
+        labelMedium = labelMedium.range(FontWeight.Medium, 0.0),
+        labelSmall = labelSmall.range(FontWeight.Medium, 0.0),
     )
 }
+
+/** Small, even corners: cards and fields read as panels rather than bubbles. Sheets stay softer. */
+private val RangeShapes = Shapes(
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(10.dp),
+    large = RoundedCornerShape(12.dp),
+    extraLarge = RoundedCornerShape(22.dp),
+)
 
 /** Whether these settings put the app in dark mode right now. */
 @Composable
@@ -63,9 +79,9 @@ fun RangeAppearance.isDark(): Boolean = when (theme) {
 }
 
 /**
- * Material 3 in Space Grotesk. Colours come from the wallpaper (Material You) by default,
- * otherwise from the app's [accent]; light or dark follows [appearance].
- * Screens use Material components and `MaterialTheme` directly.
+ * Material 3 in Inter on neutral greys, with the app's [accent] for what is selected or primary;
+ * Material You colours from the wallpaper instead if turned on. Light or dark follows [appearance].
+ * Screens use `MaterialTheme` directly, and range-ui's components where Material's are too round or tall.
  */
 @Composable
 fun RangeTheme(accent: RangeAccent, appearance: RangeAppearance = RangeAppearance(), content: @Composable () -> Unit) {
@@ -79,5 +95,5 @@ fun RangeTheme(accent: RangeAccent, appearance: RangeAppearance = RangeAppearanc
         }
         if (dark && appearance.pureBlack) base.pureBlack() else base
     }
-    MaterialTheme(colorScheme = colors, typography = RangeTypography, content = content)
+    MaterialTheme(colorScheme = colors, typography = RangeTypography, shapes = RangeShapes, content = content)
 }

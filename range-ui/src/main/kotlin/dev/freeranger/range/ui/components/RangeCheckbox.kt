@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.triStateToggleable
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -25,10 +25,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -43,11 +46,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * A round checkbox, like Google Tasks', that fills with the app's accent. Material has no round
- * or multi-step checkbox, so this is one of the few custom components.
+ * A rounded square checkbox that fills with the app's accent. Material has no multi-step
+ * checkbox, and its own is smaller and squarer than the rest of Range, so this is custom.
  *
- * For things done in several steps (a task due at 8:00 and 20:00), pass [steps]: the ring splits
- * into that many arcs, [stepsDone] of them light up, and it fills once every step is done.
+ * For things done in several steps (a task due at 8:00 and 20:00), pass [steps]: the box fills
+ * from the left a slice per step, [stepsDone] of them, and fills whole once every step is done.
  * Every step forward gets the same success moment as a full tick: the control pops, a ring
  * bursts outward, and a partial step flashes a check before settling on its lit arc.
  * Disabled checkboxes are drawn faint, for items that can't be ticked off yet.
@@ -118,14 +121,17 @@ fun RangeCheckbox(
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
-        // The burst: a ring that grows out from the checkbox and fades.
+        // The burst: an outline that grows out from the checkbox and fades.
         Canvas(Modifier.fillMaxSize()) {
             val t = burst.value
             if (t < 1f) {
-                drawCircle(
+                val half = 11.dp.toPx() + t * 11.dp.toPx()
+                drawRoundRect(
                     color = accent.copy(alpha = 0.5f * (1f - t)),
-                    radius = 11.dp.toPx() + t * 13.dp.toPx(),
-                    style = Stroke(width = (1f - t) * 4.dp.toPx()),
+                    topLeft = Offset(center.x - half, center.y - half),
+                    size = Size(half * 2, half * 2),
+                    cornerRadius = CornerRadius(6.dp.toPx() + t * 4.dp.toPx()),
+                    style = Stroke(width = (1f - t) * 3.dp.toPx()),
                 )
             }
         }
@@ -140,29 +146,33 @@ fun RangeCheckbox(
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 val segments = steps.coerceAtLeast(1)
-                // Gaps only between segments; a single step is one unbroken ring.
-                val gap = if (segments > 1) 28f else 0f
-                val sweep = 360f / segments - gap
-                val width = 2.dp.toPx()
-                val inset = width / 2
-                for (i in 0 until segments) {
-                    val lit = (progress - i).coerceIn(0f, 1f)
-                    drawArc(
-                        color = lerp(idle, accent, lit),
-                        startAngle = -90f + gap / 2 + i * (sweep + gap),
-                        sweepAngle = sweep,
-                        useCenter = false,
-                        topLeft = Offset(inset, inset),
-                        size = Size(size.width - width, size.height - width),
-                        style = Stroke(width = width + lit * 0.5.dp.toPx(), cap = if (segments > 1) StrokeCap.Round else StrokeCap.Butt),
-                    )
+                val width = 1.6.dp.toPx()
+                val corner = CornerRadius(6.dp.toPx())
+                val lit = (progress / segments).coerceIn(0f, 1f)
+                // The steps done so far fill from the left, inside the outline.
+                if (lit > 0f) {
+                    clipPath(Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, corner)) }) {
+                        drawRect(accent, size = Size(size.width * lit, size.height))
+                    }
+                }
+                drawRoundRect(
+                    color = lerp(idle, accent, if (lit > 0f) 1f else 0f),
+                    topLeft = Offset(width / 2, width / 2),
+                    size = Size(size.width - width, size.height - width),
+                    cornerRadius = CornerRadius(corner.x - width / 2),
+                    style = Stroke(width = width),
+                )
+                // Thin breaks between steps, so "1 of 3" reads as slices.
+                for (i in 1 until segments) {
+                    val x = size.width * i / segments
+                    drawLine(idle.copy(alpha = 0.6f), Offset(x, width), Offset(x, size.height - width), strokeWidth = 1.dp.toPx())
                 }
             }
-            // A partial step's check: pops in inside the ring, then fades away.
+            // A partial step's check: pops in over the box, then fades away.
             Icon(
                 RangeIcons.Check,
                 contentDescription = null,
-                tint = accent,
+                tint = onAccent,
                 modifier = Modifier
                     .size(14.dp)
                     .graphicsLayer {
@@ -179,7 +189,7 @@ fun RangeCheckbox(
                         scaleY = fill
                         alpha = fill.coerceIn(0f, 1f)
                     }
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(6.dp))
                     .background(accent),
                 contentAlignment = Alignment.Center,
             ) {

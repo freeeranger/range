@@ -118,7 +118,7 @@ private fun DayCell(
     )
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(24.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(container)
             .selectable(selected = selected, enabled = enabled, role = Role.Tab, onClick = onClick)
             .semantics { contentDescription = description }
@@ -135,7 +135,7 @@ private fun DayCell(
         Text(
             number,
             style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-            fontWeight = if (today || selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = if (today || selected) FontWeight.SemiBold else FontWeight.Medium,
             color = content,
         )
         Box(

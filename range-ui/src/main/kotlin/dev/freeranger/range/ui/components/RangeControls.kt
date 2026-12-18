@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.freeranger.range.ui.icons.RangeIcons
 import dev.freeranger.range.ui.theme.RangeSpace
@@ -36,16 +37,16 @@ import java.time.LocalTime
 import java.time.ZoneOffset
 import java.util.Locale
 
-/** A small heading above a group of items, in the accent colour as Material's settings lists do. */
+/** A small grey heading above a group of items, lined up with the text in the cards below it. */
 @Composable
-fun RangeSectionHeader(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
+fun RangeSectionHeader(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Text(
         text = text,
         modifier = modifier
-            .padding(horizontal = RangeSpace.gutter)
+            .padding(horizontal = RangeSpace.gutter + 2.dp)
             .padding(top = RangeSpace.s6, bottom = RangeSpace.s2)
             .semantics { heading() },
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
         color = color,
     )
 }
