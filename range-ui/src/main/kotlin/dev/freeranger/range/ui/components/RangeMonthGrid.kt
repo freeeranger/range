@@ -47,10 +47,51 @@ fun RangeMonthGrid(
     modifier: Modifier = Modifier,
     last: LocalDate = RangeDays.last,
 ) {
+    val colors = MaterialTheme.colorScheme
+    RangeMonthGrid(month, firstDayOfWeek, label, modifier) { day ->
+        val isMarked = marked(day)
+        val enabled = day <= last
+        val description = if (isMarked) "${describe(day)}, $markedDescription" else describe(day)
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(if (isMarked) colors.primaryContainer else Color.Transparent)
+                .clickable(enabled = enabled, role = Role.Button) { onSelect(day) }
+                .semantics { contentDescription = description },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                day.dayOfMonth.toString(),
+                style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+                fontWeight = if (day == today || isMarked) FontWeight.SemiBold else FontWeight.Normal,
+                color = when {
+                    day == today && !isMarked -> colors.primary
+                    isMarked -> colors.onPrimaryContainer
+                    enabled -> colors.onSurface
+                    else -> colors.onSurface.copy(alpha = 0.38f)
+                },
+            )
+        }
+    }
+}
+
+/**
+ * The same month grid with each day drawn by the app: [day] fills a 44dp-tall cell, centred, for
+ * every day of the month; days of the weeks either side are left empty. [label] gives the short
+ * weekday. For calendars that say more about a day than marked or not.
+ */
+@Composable
+fun RangeMonthGrid(
+    month: LocalDate,
+    firstDayOfWeek: DayOfWeek,
+    label: (LocalDate) -> String,
+    modifier: Modifier = Modifier,
+    day: @Composable (LocalDate) -> Unit,
+) {
     val first = month.withDayOfMonth(1)
     val start = first.with(TemporalAdjusters.previousOrSame(firstDayOfWeek))
     val end = first.plusMonths(1)
-    val colors = MaterialTheme.colorScheme
     Column(modifier.padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
             for (offset in 0L until 7L) {
@@ -58,7 +99,7 @@ fun RangeMonthGrid(
                     label(start.plusDays(offset)),
                     modifier = Modifier.weight(1f).padding(vertical = 8.dp),
                     style = MaterialTheme.typography.labelMedium,
-                    color = colors.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                 )
@@ -68,34 +109,9 @@ fun RangeMonthGrid(
         while (week < end) {
             Row(Modifier.fillMaxWidth()) {
                 for (offset in 0L until 7L) {
-                    val day = week.plusDays(offset)
+                    val date = week.plusDays(offset)
                     Box(Modifier.weight(1f).height(44.dp), contentAlignment = Alignment.Center) {
-                        if (day.month == first.month) {
-                            val isMarked = marked(day)
-                            val enabled = day <= last
-                            val description = if (isMarked) "${describe(day)}, $markedDescription" else describe(day)
-                            Box(
-                                Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isMarked) colors.primaryContainer else Color.Transparent)
-                                    .clickable(enabled = enabled, role = Role.Button) { onSelect(day) }
-                                    .semantics { contentDescription = description },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    day.dayOfMonth.toString(),
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
-                                    fontWeight = if (day == today || isMarked) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = when {
-                                        day == today && !isMarked -> colors.primary
-                                        isMarked -> colors.onPrimaryContainer
-                                        enabled -> colors.onSurface
-                                        else -> colors.onSurface.copy(alpha = 0.38f)
-                                    },
-                                )
-                            }
-                        }
+                        if (date.month == first.month) day(date)
                     }
                 }
             }

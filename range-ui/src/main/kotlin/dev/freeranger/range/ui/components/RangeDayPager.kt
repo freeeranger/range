@@ -102,7 +102,7 @@ private suspend fun PagerState.slideTo(page: Int) {
     animateScrollToPage(page, animationSpec = RangeTransitions.pageSlide)
 }
 
-/** A stretch of days [RangePeriodPager] pages by: whole weeks starting on [Week.firstDayOfWeek], or calendar months. */
+/** A stretch of days [RangePeriodPager] pages by: whole weeks starting on [Week.firstDayOfWeek], calendar months or years. */
 sealed interface RangePeriod {
     /** The first day of the period [day] is in. */
     fun start(day: LocalDate): LocalDate
@@ -124,12 +124,18 @@ sealed interface RangePeriod {
         override fun plus(start: LocalDate, count: Long): LocalDate = start.plusMonths(count)
         override fun between(from: LocalDate, to: LocalDate): Long = ChronoUnit.MONTHS.between(from, to)
     }
+
+    data object Year : RangePeriod {
+        override fun start(day: LocalDate): LocalDate = day.withDayOfYear(1)
+        override fun plus(start: LocalDate, count: Long): LocalDate = start.plusYears(count)
+        override fun between(from: LocalDate, to: LocalDate): Long = ChronoUnit.YEARS.between(from, to)
+    }
 }
 
 /**
  * One page per week or month, swiped sideways like [RangeDayPager]: the page shows the period
  * that has [selected], and swiping hands [onSelect] the first day of the period swiped to.
- * Pages end at the period that has [last]. [content] gets each page's first day.
+ * Pages run from the period that has [first] to the one that has [last]. [content] gets each page's first day.
  */
 @Composable
 fun RangePeriodPager(
@@ -137,11 +143,12 @@ fun RangePeriodPager(
     period: RangePeriod,
     onSelect: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
+    first: LocalDate = RangeDays.first,
     last: LocalDate = RangeDays.last,
     content: @Composable (LocalDate) -> Unit,
 ) {
-    val origin = period.start(RangeDays.first)
-    fun pageOf(day: LocalDate) = period.between(origin, period.start(day.coerceIn(RangeDays.first, last))).toInt()
+    val origin = period.start(first)
+    fun pageOf(day: LocalDate) = period.between(origin, period.start(day.coerceIn(first, last))).toInt()
     val state = rememberPagerState(initialPage = pageOf(selected)) { pageOf(last) + 1 }
     FollowSelection(state, pageOf(selected)) { onSelect(period.plus(origin, it.toLong())) }
     HorizontalPager(state, modifier, key = { it }, verticalAlignment = Alignment.Top) {

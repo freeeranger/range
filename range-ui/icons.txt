@@ -63,3 +63,5 @@ keyboard
 currency_exchange
 system_update
 download
+chevron_left
+chevron_right
