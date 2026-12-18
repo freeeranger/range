@@ -7,42 +7,57 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +70,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -68,9 +84,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
@@ -84,17 +103,22 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.freeranger.range.notes.LocalAppContainer
 import dev.freeranger.range.notes.R
@@ -105,9 +129,14 @@ import dev.freeranger.range.notes.ui.common.Markdown
 import dev.freeranger.range.notes.ui.common.rememberMarkdownStyles
 import dev.freeranger.range.notes.ui.common.rememberNoteFormat
 import dev.freeranger.range.notes.ui.common.rememberNoteImage
+import dev.freeranger.range.ui.components.RangeCardMargin
+import dev.freeranger.range.ui.components.RangeCheckbox
 import dev.freeranger.range.ui.components.RangeDragHandle
+import dev.freeranger.range.ui.components.RangeMainButton
 import dev.freeranger.range.ui.icons.RangeIcons
+import dev.freeranger.range.ui.theme.RangeMotion
 import dev.freeranger.range.ui.theme.RangeSpace
+import dev.freeranger.range.ui.theme.rangePressScale
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -202,39 +231,57 @@ fun NoteRoute(id: Long, isNew: Boolean, onBack: () -> Unit, onDelete: () -> Unit
     )
 }
 
-/** A locked note while notes are locked: its title, and a way to unlock. */
+/** A locked note while notes are locked: its title, and Unlock at the bottom. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LockedNoteScreen(note: Note, onBack: () -> Unit, onUnlock: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
     Scaffold(
         modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = {},
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(RangeIcons.ArrowBack, contentDescription = stringResource(R.string.action_back)) }
-                },
+        containerColor = colors.background,
+        topBar = { NoteTopBar(onBack) },
+        bottomBar = {
+            RangeMainButton(
+                stringResource(R.string.note_unlock),
+                onClick = onUnlock,
+                icon = RangeIcons.LockOpen,
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .padding(horizontal = RangeCardMargin, vertical = RangeSpace.s4),
             )
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().padding(horizontal = RangeSpace.gutter)) {
+        Column(Modifier.padding(padding).fillMaxSize()) {
             if (note.title.isNotBlank()) {
-                Text(note.title.trim(), modifier = Modifier.padding(vertical = RangeSpace.s3), style = MaterialTheme.typography.headlineSmall)
+                Text(note.title.trim(), modifier = TEXT_PADDING.padding(top = RangeSpace.s1), style = MaterialTheme.typography.headlineMedium)
             }
-            Column(
-                Modifier.fillMaxWidth().weight(1f),
-                verticalArrangement = Arrangement.spacedBy(RangeSpace.s6, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(RangeIcons.Lock, contentDescription = stringResource(R.string.note_locked), modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button(onClick = onUnlock, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
-                    Icon(RangeIcons.LockOpen, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                    Text(stringResource(R.string.note_unlock))
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .size(72.dp)
+                        .clip(MaterialTheme.shapes.large)
+                        .background(colors.surfaceContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(RangeIcons.Lock, contentDescription = stringResource(R.string.note_locked), modifier = Modifier.size(32.dp), tint = colors.onSurfaceVariant)
                 }
             }
         }
     }
+}
+
+/** Back on the left, the page's own [actions] on the right, on the page's colour. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NoteTopBar(onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
+    TopAppBar(
+        title = {},
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+        navigationIcon = {
+            IconButton(onClick = onBack) { Icon(RangeIcons.ArrowBack, contentDescription = stringResource(R.string.action_back)) }
+        },
+        actions = { actions() },
+    )
 }
 
 /** Everything the note page can ask for. */
@@ -268,10 +315,13 @@ data class NoteActions(
 /** Pictures a note can take at once from the picker. */
 private const val MAX_PICKED = 10
 
+/** Where a page's text sits: a little in from the cards' edges, as on Tasks' pages. */
+private val TEXT_PADDING = Modifier.fillMaxWidth().padding(horizontal = RangeSpace.s4 + 2.dp)
+
 /**
  * A note, shown with its formatting and ready to tick off, until Edit opens it for writing. New
  * notes start out being written. While writing, text notes have a formatting bar over the keyboard.
- * Checklists keep ticked items below the rest either way.
+ * Checklists are a card of items, with ticked ones in their own card below either way.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -289,6 +339,7 @@ fun NoteScreen(
     val styles = rememberMarkdownStyles()
     val scope = rememberCoroutineScope()
     val resources = LocalContext.current.resources
+    val colors = MaterialTheme.colorScheme
     val offerUndo = { message: String, undo: () -> Unit ->
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
@@ -317,145 +368,205 @@ fun NoteScreen(
 
     Scaffold(
         modifier = modifier,
+        containerColor = colors.background,
         topBar = {
-            TopAppBar(
-                title = {},
-                navigationIcon = {
-                    IconButton(onClick = actions.back) { Icon(RangeIcons.ArrowBack, contentDescription = stringResource(R.string.action_back)) }
-                },
-                actions = {
-                    if (editing) {
-                        IconButton(onClick = { editing = false }) { Icon(RangeIcons.Check, contentDescription = stringResource(R.string.note_done)) }
+            NoteTopBar(actions.back) {
+                // Edit turns into Done while writing, in the accent, as the way back to reading.
+                AnimatedContent(editing, transitionSpec = { RangeMotion.swap() }, label = "editDone") { writing ->
+                    if (writing) {
+                        IconButton(onClick = { editing = false }) {
+                            Icon(RangeIcons.Check, contentDescription = stringResource(R.string.note_done), tint = colors.primary)
+                        }
                     } else {
                         IconButton(onClick = { editing = true }) { Icon(RangeIcons.Edit, contentDescription = stringResource(R.string.note_edit)) }
                     }
-                    IconButton(onClick = actions.togglePinned) {
-                        Icon(
-                            RangeIcons.Keep,
-                            contentDescription = stringResource(if (note.pinned) R.string.note_unpin else R.string.note_pin),
-                            tint = if (note.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Box {
-                        IconButton(onClick = { menu = true }) { Icon(RangeIcons.MoreVert, contentDescription = stringResource(R.string.action_more)) }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            MenuItem(RangeIcons.Share, stringResource(R.string.note_share)) {
+                }
+                val pinColor by animateColorAsState(if (note.pinned) colors.primary else colors.onSurfaceVariant, RangeMotion.fade(), label = "pin")
+                val pinScale by animateFloatAsState(if (note.pinned) 1f else 0.9f, RangeMotion.slide(), label = "pinScale")
+                IconButton(onClick = actions.togglePinned) {
+                    Icon(
+                        RangeIcons.Keep,
+                        contentDescription = stringResource(if (note.pinned) R.string.note_unpin else R.string.note_pin),
+                        tint = pinColor,
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = pinScale
+                            scaleY = pinScale
+                        },
+                    )
+                }
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(RangeIcons.MoreHoriz, contentDescription = stringResource(R.string.action_more)) }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        MenuItem(RangeIcons.Share, stringResource(R.string.note_share)) {
+                            menu = false
+                            actions.share()
+                        }
+                        MenuItem(RangeIcons.AddPhotoAlternate, stringResource(R.string.note_add_image)) {
+                            menu = false
+                            actions.addImages()
+                        }
+                        if (note.items.orEmpty().any { it.checked }) {
+                            MenuItem(RangeIcons.RemoveDone, stringResource(R.string.checklist_untick_all)) {
                                 menu = false
-                                actions.share()
+                                actions.untickAll()
                             }
-                            MenuItem(RangeIcons.AddPhotoAlternate, stringResource(R.string.note_add_image)) {
+                            MenuItem(RangeIcons.DeleteSweep, stringResource(R.string.checklist_remove_ticked)) {
                                 menu = false
-                                actions.addImages()
-                            }
-                            if (note.items.orEmpty().any { it.checked }) {
-                                MenuItem(RangeIcons.RemoveDone, stringResource(R.string.checklist_untick_all)) {
-                                    menu = false
-                                    actions.untickAll()
+                                val count = note.items.orEmpty().count { it.checked }
+                                actions.removeTicked()?.let { before ->
+                                    offerUndo(resources.getQuantityString(R.plurals.checklist_removed_ticked, count, count)) { actions.restoreItems(before) }
                                 }
-                                MenuItem(RangeIcons.DeleteSweep, stringResource(R.string.checklist_remove_ticked)) {
-                                    menu = false
-                                    val count = note.items.orEmpty().count { it.checked }
-                                    actions.removeTicked()?.let { before ->
-                                        offerUndo(resources.getQuantityString(R.plurals.checklist_removed_ticked, count, count)) { actions.restoreItems(before) }
-                                    }
-                                }
-                            }
-                            MenuItem(
-                                if (note.isChecklist) RangeIcons.Description else RangeIcons.CheckBox,
-                                stringResource(if (note.isChecklist) R.string.note_hide_checkboxes else R.string.note_show_checkboxes),
-                            ) {
-                                menu = false
-                                actions.toggleChecklist()
-                            }
-                            MenuItem(
-                                if (note.locked) RangeIcons.LockOpen else RangeIcons.Lock,
-                                stringResource(if (note.locked) R.string.note_remove_lock else R.string.note_lock),
-                            ) {
-                                menu = false
-                                actions.toggleLocked()
-                            }
-                            MenuItem(RangeIcons.Delete, stringResource(R.string.note_delete)) {
-                                menu = false
-                                actions.delete()
                             }
                         }
+                        MenuItem(
+                            if (note.isChecklist) RangeIcons.Description else RangeIcons.CheckBox,
+                            stringResource(if (note.isChecklist) R.string.note_hide_checkboxes else R.string.note_show_checkboxes),
+                        ) {
+                            menu = false
+                            actions.toggleChecklist()
+                        }
+                        MenuItem(
+                            if (note.locked) RangeIcons.LockOpen else RangeIcons.Lock,
+                            stringResource(if (note.locked) R.string.note_remove_lock else R.string.note_lock),
+                        ) {
+                            menu = false
+                            actions.toggleLocked()
+                        }
+                        HorizontalDivider(Modifier.padding(vertical = RangeSpace.s1), color = colors.outlineVariant)
+                        MenuItem(RangeIcons.Delete, stringResource(R.string.note_delete)) {
+                            menu = false
+                            actions.delete()
+                        }
                     }
-                },
-            )
+                }
+            }
         },
         bottomBar = {
-            Row(
+            Box(
                 Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .imePadding()
-                    .height(56.dp)
-                    .padding(horizontal = RangeSpace.s1),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = RangeCardMargin, vertical = RangeSpace.s2),
+                contentAlignment = Alignment.Center,
             ) {
-                if (editing && !note.isChecklist) {
-                    FormatButton(RangeIcons.FormatH1, R.string.format_heading) { setBody(Markdown.togglePrefix(body, Markdown.HEADING)) }
-                    FormatButton(RangeIcons.FormatBold, R.string.format_bold) { setBody(Markdown.toggleWrap(body, Markdown.BOLD)) }
-                    FormatButton(RangeIcons.FormatItalic, R.string.format_italic) { setBody(Markdown.toggleWrap(body, Markdown.ITALIC)) }
-                    FormatButton(RangeIcons.FormatListBulleted, R.string.format_bullets) { setBody(Markdown.togglePrefix(body, Markdown.BULLET)) }
-                    FormatButton(RangeIcons.Checklist, R.string.note_show_checkboxes, actions.toggleChecklist)
-                    FormatButton(RangeIcons.AddPhotoAlternate, R.string.note_add_image, actions.addImages)
-                }
-                Spacer(Modifier.weight(1f))
-                if (!note.isBlank) {
-                    Text(
-                        format.edited(note.editedAt, today),
-                        modifier = Modifier.padding(end = RangeSpace.s3),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                // While writing text, the formatting bar rises over where the date was.
+                AnimatedContent(
+                    editing && !note.isChecklist,
+                    transitionSpec = {
+                        (slideInVertically(RangeMotion.slide()) { it / 2 } + fadeIn(RangeMotion.fade())) togetherWith
+                            (slideOutVertically(RangeMotion.slide()) { it / 2 } + fadeOut(RangeMotion.fade())) using
+                            SizeTransform(clip = false)
+                    },
+                    contentAlignment = Alignment.Center,
+                    label = "bottomBar",
+                ) { formatting ->
+                    if (formatting) {
+                        FormatBar(
+                            onHeading = { setBody(Markdown.togglePrefix(body, Markdown.HEADING)) },
+                            onBold = { setBody(Markdown.toggleWrap(body, Markdown.BOLD)) },
+                            onItalic = { setBody(Markdown.toggleWrap(body, Markdown.ITALIC)) },
+                            onBullets = { setBody(Markdown.togglePrefix(body, Markdown.BULLET)) },
+                            onChecklist = actions.toggleChecklist,
+                            onImage = actions.addImages,
+                        )
+                    } else if (!note.isBlank) {
+                        // The time rolls on as typing saves.
+                        AnimatedContent(
+                            format.edited(note.editedAt, today),
+                            transitionSpec = { RangeMotion.roll(up = true) using SizeTransform(clip = false) },
+                            label = "edited",
+                        ) { edited ->
+                            Text(
+                                edited,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = RangeSpace.s2),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.height(1.dp))
+                    }
                 }
             }
         },
         snackbarHost = { SnackbarHost(snackbar, Modifier.imePadding()) },
     ) { padding ->
         val items = note.items
-        if (items == null && !editing) {
-            SelectionContainer(
-                Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = RangeSpace.gutter),
-            ) {
-                Column {
-                    images(false)
-                    if (note.title.isNotBlank()) {
-                        Text(note.title.trim(), modifier = Modifier.padding(vertical = RangeSpace.s3), style = MaterialTheme.typography.headlineSmall)
+        if (items == null) {
+            AnimatedContent(editing, Modifier.padding(padding), transitionSpec = { RangeMotion.swap() }, label = "readWrite") { writing ->
+                if (!writing) {
+                    SelectionContainer(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        Column(Modifier.padding(bottom = RangeSpace.s6)) {
+                            images(false)
+                            if (note.title.isNotBlank()) {
+                                Text(note.title.trim(), modifier = TEXT_PADDING.padding(top = RangeSpace.s1), style = MaterialTheme.typography.headlineMedium)
+                            }
+                            Text(
+                                Markdown.preview(note.body.trimEnd(), styles, links = true),
+                                modifier = TEXT_PADDING.padding(top = RangeSpace.s3),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
                     }
-                    Text(Markdown.preview(note.body.trimEnd(), styles, links = true), style = MaterialTheme.typography.bodyLarge)
+                } else {
+                    val focus = remember { FocusRequester() }
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        images(true)
+                        TitleField(note.title, actions.setTitle, TEXT_PADDING.padding(top = RangeSpace.s1))
+                        PlainField(
+                            value = body,
+                            onValueChange = { setBody(Markdown.continueList(body, it)) },
+                            placeholder = stringResource(R.string.note_body),
+                            style = MaterialTheme.typography.bodyLarge,
+                            visualTransformation = remember(styles) { MarkdownTransformation(styles) },
+                            // Tall enough that tapping under a short note still lands in it.
+                            modifier = TEXT_PADDING.padding(top = RangeSpace.s3).defaultMinSize(minHeight = 320.dp).focusRequester(focus),
+                        )
+                    }
+                    if (isNew) LaunchedEffect(Unit) { focus.requestFocus() }
                 }
             }
-        } else if (items == null) {
-            val focus = remember { FocusRequester() }
-            Column(
-                Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = RangeSpace.gutter),
-            ) {
-                images(true)
-                TitleField(note.title, actions.setTitle)
-                PlainField(
-                    value = body,
-                    onValueChange = { setBody(Markdown.continueList(body, it)) },
-                    placeholder = stringResource(R.string.note_body),
-                    style = MaterialTheme.typography.bodyLarge,
-                    visualTransformation = remember(styles) { MarkdownTransformation(styles) },
-                    // Tall enough that tapping under a short note still lands in it.
-                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 320.dp).focusRequester(focus),
-                )
-            }
-            if (isNew) LaunchedEffect(Unit) { focus.requestFocus() }
         } else {
             Checklist(note, items, editing, actions, padding, focusFirst = isNew, styles = styles, images = { images(editing) })
         }
+    }
+}
+
+/** The formatting bar over the keyboard while writing text: a small floating card of tools. */
+@Composable
+private fun FormatBar(
+    onHeading: () -> Unit,
+    onBold: () -> Unit,
+    onItalic: () -> Unit,
+    onBullets: () -> Unit,
+    onChecklist: () -> Unit,
+    onImage: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Row(Modifier.height(52.dp).padding(horizontal = RangeSpace.s1), verticalAlignment = Alignment.CenterVertically) {
+            FormatButton(RangeIcons.FormatH1, R.string.format_heading, onHeading)
+            FormatButton(RangeIcons.FormatBold, R.string.format_bold, onBold)
+            FormatButton(RangeIcons.FormatItalic, R.string.format_italic, onItalic)
+            FormatButton(RangeIcons.FormatListBulleted, R.string.format_bullets, onBullets)
+            // A hairline between shaping the text and changing what the note is.
+            Box(Modifier.padding(horizontal = RangeSpace.s1).width(1.dp).height(24.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            FormatButton(RangeIcons.Checklist, R.string.note_show_checkboxes, onChecklist)
+            FormatButton(RangeIcons.AddPhotoAlternate, R.string.note_add_image, onImage)
+        }
+    }
+}
+
+@Composable
+private fun RowScope.FormatButton(icon: ImageVector, label: Int, onClick: () -> Unit) {
+    val interactions = remember { MutableInteractionSource() }
+    IconButton(onClick = onClick, modifier = Modifier.weight(1f).rangePressScale(interactions), interactionSource = interactions) {
+        Icon(icon, contentDescription = stringResource(label))
     }
 }
 
@@ -501,76 +612,148 @@ private fun Checklist(
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = padding) {
-        if (note.images.isNotEmpty()) item(key = "images") { Box(Modifier.padding(horizontal = RangeSpace.gutter)) { images() } }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        state = listState,
+        contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + RangeSpace.s6),
+    ) {
+        if (note.images.isNotEmpty()) item(key = "images") { images() }
         item(key = "title") {
             if (editing) {
-                TitleField(note.title, actions.setTitle, Modifier.padding(horizontal = RangeSpace.gutter))
+                TitleField(note.title, actions.setTitle, TEXT_PADDING.padding(top = RangeSpace.s1, bottom = RangeSpace.s4))
             } else if (note.title.isNotBlank()) {
-                Text(
-                    note.title.trim(),
-                    modifier = Modifier.padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s3),
-                    style = MaterialTheme.typography.headlineSmall,
-                )
+                Text(note.title.trim(), modifier = TEXT_PADDING.padding(top = RangeSpace.s1, bottom = RangeSpace.s4), style = MaterialTheme.typography.headlineMedium)
             }
         }
-        items(order.mapNotNull(openById::get), key = { it.id }) { item ->
+        // While writing, the card ends in a row for adding another item.
+        val rows = order.mapNotNull(openById::get)
+        val count = rows.size + if (editing) 1 else 0
+        itemsIndexed(rows, key = { _, item -> item.id }) { index, item ->
             if (editing) {
                 ReorderableItem(reorderState, key = item.id) { dragging ->
-                    val elevation by animateDpAsState(if (dragging) 8.dp else 0.dp, label = "rowElevation")
                     val handle = Modifier.draggableHandle(
                         onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
                         onDragStopped = { actions.reorder(order) },
                     )
-                    Surface(shadowElevation = elevation, tonalElevation = elevation) {
-                        ItemRow(item, requesters.getOrPut(item.id) { FocusRequester() }, actions, add, handle = { RangeDragHandle(handle) })
-                    }
+                    ItemRow(
+                        item,
+                        requesters.getOrPut(item.id) { FocusRequester() },
+                        actions,
+                        add,
+                        Modifier.zIndex(if (dragging) 1f else 0f).checklistRow(index, count, lifted = dragging),
+                        handle = { RangeDragHandle(handle) },
+                    )
                 }
             } else {
-                ReadItemRow(item, actions, styles, Modifier.animateItem())
+                ReadItemRow(item, actions, styles, animated().checklistRow(index, count))
             }
         }
         if (editing) item(key = "add") {
             Row(
-                Modifier
+                animated()
+                    .checklistRow(count - 1, count)
                     .fillMaxWidth()
+                    .heightIn(min = 56.dp)
                     .clickable { add(null, "") }
-                    // Under the items' boxes, past their drag handles.
-                    .padding(start = RangeSpace.s1 + 48.dp + 12.dp, end = RangeSpace.gutter, top = RangeSpace.s3, bottom = RangeSpace.s3),
+                    .padding(start = 3.dp, end = RangeSpace.s4),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(RangeSpace.s4),
             ) {
-                Icon(RangeIcons.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Icon(RangeIcons.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.checklist_add), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (ticked.isNotEmpty()) {
             item(key = "ticked") {
-                val rotation by animateFloatAsState(if (showTicked) 180f else 0f, label = "chevron")
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { showTicked = !showTicked }
-                        .padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s3)
-                        .semantics { heading() }
-                        .animateItem(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(RangeSpace.s4),
-                ) {
-                    Icon(RangeIcons.ExpandMore, contentDescription = null, modifier = Modifier.graphicsLayer { rotationZ = rotation })
-                    Text(pluralStringResource(R.plurals.checklist_ticked, ticked.size, ticked.size), style = MaterialTheme.typography.titleSmall)
-                }
+                TickedHeader(ticked.size, showTicked, onToggle = { showTicked = !showTicked }, modifier = animated())
             }
             if (showTicked) {
-                items(ticked, key = { it.id }) { item ->
+                itemsIndexed(ticked, key = { _, item -> item.id }) { index, item ->
+                    val row = animated().checklistRow(index, ticked.size)
                     if (editing) {
-                        ItemRow(item, requesters.getOrPut(item.id) { FocusRequester() }, actions, add, Modifier.animateItem(), handle = { Spacer(Modifier.size(48.dp)) })
+                        ItemRow(item, requesters.getOrPut(item.id) { FocusRequester() }, actions, add, row, handle = { Spacer(Modifier.size(48.dp)) })
                     } else {
-                        ReadItemRow(item, actions, styles, Modifier.animateItem())
+                        ReadItemRow(item, actions, styles, row)
                     }
                 }
             }
         }
+    }
+}
+
+/** How rows come, go and make room: springs, so the list settles rather than snaps. */
+private fun LazyItemScope.animated(): Modifier =
+    Modifier.animateItem(fadeInSpec = tween(220, delayMillis = 60), placementSpec = RangeMotion.placement, fadeOutSpec = tween(160))
+
+/** Where an item's text starts, for the hairlines between rows. */
+private val ROW_TEXT_INSET = 57.dp
+
+/**
+ * One row of a checklist's card, the [index]th of [count]: range-ui's card row, except that a
+ * [lifted] row, being dragged, comes out of the card whole, rounded and raised over the others.
+ */
+@Composable
+private fun Modifier.checklistRow(index: Int, count: Int, lifted: Boolean = false): Modifier {
+    val radius = 12.dp
+    fun corner(on: Boolean): Dp = if (on || lifted) radius else 0.dp
+    val shape = RoundedCornerShape(
+        topStart = corner(index == 0),
+        topEnd = corner(index == 0),
+        bottomStart = corner(index == count - 1),
+        bottomEnd = corner(index == count - 1),
+    )
+    val colors = MaterialTheme.colorScheme
+    val background by animateColorAsState(if (lifted) colors.surfaceContainerHigh else colors.surfaceContainer, RangeMotion.fade(), label = "rowLift")
+    val line = colors.outlineVariant
+    val scale by animateFloatAsState(if (lifted) 1.02f else 1f, RangeMotion.slide(), label = "rowLiftScale")
+    return this
+        .padding(horizontal = RangeCardMargin)
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .shadow(if (lifted) 8.dp else 0.dp, shape)
+        .clip(shape)
+        .background(background)
+        .drawWithContent {
+            drawContent()
+            if (index > 0 && !lifted) {
+                val start = ROW_TEXT_INSET.toPx()
+                drawLine(line, Offset(start, 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx())
+            }
+        }
+}
+
+/** "2 ticked items", folding the ticked card away and back. */
+@Composable
+private fun TickedHeader(count: Int, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, RangeMotion.slide(), label = "chevron")
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier
+            .padding(horizontal = RangeCardMargin)
+            .padding(top = RangeSpace.s4, bottom = RangeSpace.s1)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onToggle)
+            .heightIn(min = 44.dp)
+            .padding(horizontal = RangeSpace.s1 + 2.dp)
+            .semantics(mergeDescendants = true) { heading() },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            pluralStringResource(R.plurals.checklist_ticked, count, count),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.onSurfaceVariant,
+        )
+        Icon(
+            RangeIcons.ExpandMore,
+            contentDescription = null,
+            tint = colors.onSurfaceVariant,
+            modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = rotation },
+        )
     }
 }
 
@@ -578,25 +761,37 @@ private fun Checklist(
 @Composable
 private fun ReadItemRow(item: ChecklistItem, actions: NoteActions, styles: Markdown.Styles, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val textColor by animateColorAsState(if (item.checked) colors.onSurfaceVariant else colors.onSurface, RangeMotion.fade(), label = "itemText")
     Row(
         modifier
             .fillMaxWidth()
+            .heightIn(min = 56.dp)
             .toggleable(value = item.checked, role = Role.Checkbox) { actions.setChecked(item.id, it) }
-            .padding(horizontal = RangeSpace.s1),
+            .padding(start = 3.dp, end = RangeSpace.s4),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = item.checked, onCheckedChange = null, modifier = Modifier.size(48.dp))
+        RangeCheckbox(
+            checked = item.checked,
+            onCheckedChange = { actions.setChecked(item.id, it) },
+            contentDescription = item.text,
+            // The row is the checkbox for accessibility; this is the same switch, drawn.
+            modifier = Modifier.clearAndSetSemantics {},
+        )
+        Spacer(Modifier.width(6.dp))
         Text(
             Markdown.linked(item.text, styles),
-            modifier = Modifier.padding(vertical = RangeSpace.s3).padding(end = RangeSpace.s4),
+            modifier = Modifier.padding(vertical = RangeSpace.s3),
             style = MaterialTheme.typography.bodyLarge,
-            color = if (item.checked) colors.onSurfaceVariant else colors.onSurface,
+            color = textColor,
             textDecoration = if (item.checked) TextDecoration.LineThrough else null,
         )
     }
 }
 
-/** One checklist item. Enter splits it into a new item below; the cross shows while it's being written in. */
+/**
+ * One checklist item being written. Enter splits it into a new item below; the cross shows while
+ * it's being written in, before the drag handle at the end.
+ */
 @Composable
 private fun ItemRow(
     item: ChecklistItem,
@@ -604,14 +799,17 @@ private fun ItemRow(
     actions: NoteActions,
     add: (afterId: Long?, text: String) -> Unit,
     modifier: Modifier = Modifier,
-    /** The drag handle at the start, or room for one. */
+    /** The drag handle at the end, or room for one. */
     handle: @Composable () -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    Row(modifier.fillMaxWidth().padding(start = RangeSpace.s1, end = RangeSpace.s1), verticalAlignment = Alignment.CenterVertically) {
-        handle()
-        Checkbox(checked = item.checked, onCheckedChange = { actions.setChecked(item.id, it) })
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 3.dp, end = RangeSpace.s1),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RangeCheckbox(checked = item.checked, onCheckedChange = { actions.setChecked(item.id, it) }, contentDescription = item.text)
+        Spacer(Modifier.width(6.dp))
         PlainField(
             value = item.text,
             onValueChange = { text ->
@@ -627,15 +825,18 @@ private fun ItemRow(
                 color = if (item.checked) colors.onSurfaceVariant else colors.onSurface,
                 textDecoration = if (item.checked) TextDecoration.LineThrough else null,
             ),
-            modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused },
+            modifier = Modifier.weight(1f).padding(vertical = RangeSpace.s3).focusRequester(focus).onFocusChanged { focused = it.isFocused },
         )
-        if (focused) {
+        AnimatedVisibility(
+            focused,
+            enter = fadeIn(RangeMotion.fade()) + scaleIn(RangeMotion.slide(), initialScale = 0.8f),
+            exit = fadeOut(RangeMotion.fade()) + scaleOut(RangeMotion.slide(), targetScale = 0.8f),
+        ) {
             IconButton(onClick = { actions.removeItem(item.id) }) {
-                Icon(RangeIcons.Close, contentDescription = stringResource(R.string.checklist_remove))
+                Icon(RangeIcons.Close, contentDescription = stringResource(R.string.checklist_remove), modifier = Modifier.size(20.dp))
             }
-        } else {
-            Spacer(Modifier.size(48.dp))
         }
+        handle()
     }
 }
 
@@ -645,8 +846,8 @@ private fun TitleField(title: String, onChange: (String) -> Unit, modifier: Modi
         value = title,
         onValueChange = { onChange(it.replace("\n", " ")) },
         placeholder = stringResource(R.string.note_title),
-        style = MaterialTheme.typography.headlineSmall,
-        modifier = modifier.fillMaxWidth().padding(vertical = RangeSpace.s3),
+        style = MaterialTheme.typography.headlineMedium,
+        modifier = modifier,
     )
 }
 
@@ -694,14 +895,9 @@ private fun PlainField(
 @Composable
 private fun Placeholder(empty: Boolean, placeholder: String?, style: TextStyle, inner: @Composable () -> Unit) {
     Box {
-        if (empty && placeholder != null) Text(placeholder, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (empty && placeholder != null) Text(placeholder, style = style, color = MaterialTheme.colorScheme.outline)
         inner()
     }
-}
-
-@Composable
-private fun FormatButton(icon: ImageVector, label: Int, onClick: () -> Unit) {
-    IconButton(onClick = onClick) { Icon(icon, contentDescription = stringResource(label)) }
 }
 
 @Composable
@@ -719,22 +915,44 @@ private class MarkdownTransformation(private val styles: Markdown.Styles) : Visu
 private fun NoteImagesBlock(names: List<String>, editing: Boolean, onOpen: (String) -> Unit, onRemove: (String) -> Unit) {
     if (names.isEmpty()) return
     val width = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
-    Column(Modifier.padding(top = RangeSpace.s2), verticalArrangement = Arrangement.spacedBy(RangeSpace.s2)) {
+    Column(
+        Modifier.padding(horizontal = RangeCardMargin).padding(top = RangeSpace.s1, bottom = RangeSpace.s4),
+        verticalArrangement = Arrangement.spacedBy(RangeSpace.s2),
+    ) {
         names.forEach { name ->
             Box {
+                val interactions = remember { MutableInteractionSource() }
                 NoteImage(
                     name,
                     width,
                     Modifier
                         .fillMaxWidth()
+                        .rangePressScale(interactions, pressed = 0.98f)
                         .clip(MaterialTheme.shapes.large)
-                        .clickable { onOpen(name) },
+                        .clickable(interactions, indication = null) { onOpen(name) },
                 )
-                if (editing) {
-                    FilledTonalIconButton(onClick = { onRemove(name) }, modifier = Modifier.align(Alignment.TopEnd).padding(RangeSpace.s2)) {
-                        Icon(RangeIcons.Close, contentDescription = stringResource(R.string.image_remove))
-                    }
-                }
+                RemoveImageButton(editing, onClick = { onRemove(name) }, modifier = Modifier.align(Alignment.TopEnd))
+            }
+        }
+    }
+}
+
+/** The cross on a picture while writing: a small dark disc, so it reads on any picture. */
+@Composable
+private fun RemoveImageButton(visible: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    AnimatedVisibility(
+        visible,
+        modifier = modifier,
+        enter = fadeIn(RangeMotion.fade()) + scaleIn(RangeMotion.slide(), initialScale = 0.8f),
+        exit = fadeOut(RangeMotion.fade()) + scaleOut(RangeMotion.slide(), targetScale = 0.8f),
+    ) {
+        IconButton(onClick = onClick, modifier = Modifier.padding(RangeSpace.s1)) {
+            Box(
+                Modifier.size(32.dp).clip(CircleShape).background(colors.surfaceContainerHigh.copy(alpha = 0.9f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(RangeIcons.Close, contentDescription = stringResource(R.string.image_remove), modifier = Modifier.size(18.dp), tint = colors.onSurface)
             }
         }
     }

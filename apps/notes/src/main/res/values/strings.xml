@@ -14,7 +14,7 @@
     <!-- List -->
     <string name="notes_search">Search notes</string>
     <string name="notes_clear_search">Clear search</string>
-    <string name="notes_empty">No notes yet.</string>
+    <string name="notes_empty">No notes yet. Whatever’s on your mind, it’s safe here.</string>
     <string name="notes_none_found">No notes match “%1$s”.</string>
     <string name="notes_pinned">Pinned</string>
     <string name="notes_others">Others</string>

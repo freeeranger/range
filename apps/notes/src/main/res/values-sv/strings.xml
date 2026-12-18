@@ -10,7 +10,7 @@
 
     <string name="notes_search">Sök anteckningar</string>
     <string name="notes_clear_search">Rensa sökningen</string>
-    <string name="notes_empty">Inga anteckningar än.</string>
+    <string name="notes_empty">Inga anteckningar än. Det du har i tankarna är tryggt här.</string>
     <string name="notes_none_found">Inga anteckningar matchar ”%1$s”.</string>
     <string name="notes_pinned">Fästa</string>
     <string name="notes_others">Övriga</string>

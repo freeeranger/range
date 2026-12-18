@@ -1,35 +1,47 @@
 package dev.freeranger.range.notes.ui.list
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridItemScope
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,14 +51,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,9 +78,13 @@ import dev.freeranger.range.notes.data.Note
 import dev.freeranger.range.notes.ui.common.Markdown
 import dev.freeranger.range.notes.ui.common.rememberMarkdownStyles
 import dev.freeranger.range.notes.ui.note.NoteImage
+import dev.freeranger.range.ui.components.RangeCardMargin
+import dev.freeranger.range.ui.components.RangeFloatingButton
 import dev.freeranger.range.ui.components.RangeSectionHeader
 import dev.freeranger.range.ui.icons.RangeIcons
+import dev.freeranger.range.ui.theme.RangeMotion
 import dev.freeranger.range.ui.theme.RangeSpace
+import dev.freeranger.range.ui.theme.rangePressScale
 
 /** [deleting] is a note just deleted from its page, to delete here so the snackbar can offer Undo; [onDeleted] says it's done. */
 @Composable
@@ -96,8 +121,11 @@ fun NoteListRoute(onOpen: (id: Long, isNew: Boolean) -> Unit, onOpenSettings: ()
     )
 }
 
-/** Every note as a card in two columns, pinned ones first, with a search above and new notes below. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Every note as a card in two columns, pinned ones first, under a large title and a search
+ * field. New notes start from the button at the bottom, which folds to its icon while the grid
+ * scrolls on.
+ */
 @Composable
 fun NoteListScreen(
     state: NoteListState,
@@ -111,121 +139,187 @@ fun NoteListScreen(
 ) {
     var query by rememberSaveable { mutableStateOf(initialQuery) }
     val styles = rememberMarkdownStyles()
+    val colors = MaterialTheme.colorScheme
 
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.app_title)) },
-                actions = {
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(RangeIcons.Settings, contentDescription = stringResource(R.string.settings_title))
-                    }
-                },
-            )
-        },
-        floatingActionButton = {
-            // The theme's main accent (wallpaper-based with Material You), not Material's paler default.
-            FloatingActionButton(
-                onClick = onCreate,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) {
-                Icon(RangeIcons.Add, contentDescription = stringResource(R.string.note_new))
-            }
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        if (state.loaded && state.notes.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(padding).padding(RangeSpace.s8), contentAlignment = Alignment.Center) {
-                Text(
-                    stringResource(R.string.notes_empty),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            return@Scaffold
-        }
-        LazyVerticalStaggeredGrid(
-            columns = StaggeredGridCells.Fixed(2),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = RangeSpace.gutter,
-                end = RangeSpace.gutter,
-                top = padding.calculateTopPadding(),
-                // Leaves room for the + button over the end of the grid.
-                bottom = padding.calculateBottomPadding() + 96.dp,
-            ),
-            horizontalArrangement = Arrangement.spacedBy(RangeSpace.s2),
-            verticalItemSpacing = RangeSpace.s2,
-        ) {
-            if (state.notes.isNotEmpty()) {
-                item(key = "search", span = StaggeredGridItemSpan.FullLine) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth().padding(bottom = RangeSpace.s2),
-                        placeholder = { Text(stringResource(R.string.notes_search)) },
-                        leadingIcon = { Icon(RangeIcons.Search, contentDescription = null) },
-                        trailingIcon = if (query.isEmpty()) {
-                            null
-                        } else {
-                            { IconButton(onClick = { query = "" }) { Icon(RangeIcons.Close, contentDescription = stringResource(R.string.notes_clear_search)) } }
-                        },
-                        singleLine = true,
-                        shape = CircleShape,
-                    )
-                }
-            }
-            if (query.isBlank()) {
-                val (pinned, others) = state.notes.partition { it.pinned }
-                if (pinned.isNotEmpty()) {
-                    header("pinned", R.string.notes_pinned)
-                    cards(pinned, styles, onOpen)
-                    if (others.isNotEmpty()) header("others", R.string.notes_others)
-                }
-                cards(others, styles, onOpen)
-            } else {
-                val found = state.notes.filter { it.matches(query) }
-                if (found.isEmpty()) {
-                    item(key = "none", span = StaggeredGridItemSpan.FullLine) {
-                        Text(
-                            stringResource(R.string.notes_none_found, query.trim()),
-                            modifier = Modifier.padding(vertical = RangeSpace.s4),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                cards(found, styles, onOpen)
+    // The + button folds to its icon while the grid scrolls on, and opens again going back up.
+    var buttonExpanded by remember { mutableStateOf(true) }
+    val scrolling = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -1f) buttonExpanded = false else if (available.y > 1f) buttonExpanded = true
+                return Offset.Zero
             }
         }
     }
+
+    // A surface, so text on the page takes the theme's colour.
+    Surface(modifier.fillMaxSize(), color = colors.background) {
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Row(
+                Modifier.fillMaxWidth().height(48.dp).padding(horizontal = RangeSpace.s1),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onOpenSettings) {
+                    Icon(RangeIcons.Settings, contentDescription = stringResource(R.string.settings_title))
+                }
+            }
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(2),
+                modifier = Modifier.fillMaxSize().nestedScroll(scrolling),
+                contentPadding = PaddingValues(
+                    start = RangeCardMargin,
+                    end = RangeCardMargin,
+                    // Leaves room for the + button over the end of the grid.
+                    bottom = 112.dp,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(RangeSpace.s2),
+                verticalItemSpacing = RangeSpace.s2,
+            ) {
+                item(key = "title", span = StaggeredGridItemSpan.FullLine) {
+                    Text(
+                        stringResource(R.string.app_title),
+                        modifier = Modifier
+                            .padding(horizontal = RangeSpace.s1 + 2.dp)
+                            .padding(bottom = RangeSpace.s4)
+                            .semantics { heading() },
+                        style = MaterialTheme.typography.headlineLarge,
+                    )
+                }
+                if (state.loaded && state.notes.isEmpty()) {
+                    item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
+                        Text(
+                            stringResource(R.string.notes_empty),
+                            modifier = animated().padding(horizontal = RangeSpace.s1 + 2.dp, vertical = RangeSpace.s2),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (state.notes.isNotEmpty()) {
+                    item(key = "search", span = StaggeredGridItemSpan.FullLine) {
+                        SearchField(query, onChange = { query = it }, modifier = Modifier.padding(bottom = RangeSpace.s1))
+                    }
+                }
+                if (query.isBlank()) {
+                    val (pinned, others) = state.notes.partition { it.pinned }
+                    if (pinned.isNotEmpty()) {
+                        header("pinned", R.string.notes_pinned)
+                        cards(pinned, styles, onOpen)
+                        if (others.isNotEmpty()) header("others", R.string.notes_others)
+                    }
+                    cards(others, styles, onOpen)
+                } else {
+                    val found = state.notes.filter { it.matches(query) }
+                    if (found.isEmpty()) {
+                        item(key = "none", span = StaggeredGridItemSpan.FullLine) {
+                            Text(
+                                stringResource(R.string.notes_none_found, query.trim()),
+                                modifier = animated().padding(horizontal = RangeSpace.s1 + 2.dp, vertical = RangeSpace.s4),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        item(key = "found-gap", span = StaggeredGridItemSpan.FullLine) { Spacer(Modifier.height(RangeSpace.s2)) }
+                    }
+                    cards(found, styles, onOpen)
+                }
+            }
+        }
+        Column(
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = RangeSpace.s4),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            SnackbarHost(snackbar)
+            RangeFloatingButton(RangeIcons.Add, stringResource(R.string.note_new), onClick = onCreate, expanded = buttonExpanded)
+        }
+    }
+    }
 }
+
+/** A flat grey field rather than Material's outlined pill, as a design tool's search is. */
+@Composable
+private fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
+    BasicTextField(
+        value = query,
+        onValueChange = onChange,
+        modifier = modifier.fillMaxWidth(),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+        cursorBrush = SolidColor(colors.primary),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        decorationBox = { field ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(MaterialTheme.shapes.large)
+                    .background(colors.surfaceContainer)
+                    .padding(start = RangeSpace.s3, end = RangeSpace.s1),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(RangeIcons.Search, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                Box(Modifier.weight(1f).padding(horizontal = RangeSpace.s3)) {
+                    if (query.isEmpty()) {
+                        Text(stringResource(R.string.notes_search), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, maxLines = 1)
+                    }
+                    field()
+                }
+                AnimatedVisibility(
+                    query.isNotEmpty(),
+                    enter = fadeIn(RangeMotion.fade()) + scaleIn(RangeMotion.slide(), initialScale = 0.8f),
+                    exit = fadeOut(RangeMotion.fade()) + scaleOut(RangeMotion.slide(), targetScale = 0.8f),
+                ) {
+                    IconButton(onClick = { onChange("") }, modifier = Modifier.size(44.dp)) {
+                        Icon(RangeIcons.Close, contentDescription = stringResource(R.string.notes_clear_search), modifier = Modifier.size(20.dp))
+                    }
+                }
+                if (query.isEmpty()) Spacer(Modifier.size(44.dp))
+            }
+        },
+    )
+}
+
+/** How cards come, go and make room: springs, so the grid settles rather than snaps. */
+private fun LazyStaggeredGridItemScope.animated(): Modifier =
+    Modifier.animateItem(fadeInSpec = tween(220, delayMillis = 60), placementSpec = RangeMotion.placement, fadeOutSpec = tween(160))
 
 private fun LazyStaggeredGridScope.header(key: String, title: Int) {
     item(key = "header $key", span = StaggeredGridItemSpan.FullLine) {
-        // The grid already has the gutter and the header brings its own, so it reaches out over the grid's.
+        // The grid already has the cards' margin and the header brings its own, so it reaches out over the grid's.
         RangeSectionHeader(
             stringResource(title),
-            modifier = Modifier.layout { measurable, constraints ->
-                val gutter = RangeSpace.gutter.roundToPx()
-                val placeable = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + 2 * gutter, maxWidth = constraints.maxWidth + 2 * gutter))
-                layout(constraints.maxWidth, placeable.height) { placeable.place(-gutter, 0) }
+            modifier = animated().layout { measurable, constraints ->
+                val margin = RangeCardMargin.roundToPx()
+                val placeable = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + 2 * margin, maxWidth = constraints.maxWidth + 2 * margin))
+                layout(constraints.maxWidth, placeable.height) { placeable.place(-margin, 0) }
             },
         )
     }
 }
 
 private fun LazyStaggeredGridScope.cards(notes: List<Note>, styles: Markdown.Styles, onOpen: (Long) -> Unit) {
-    items(notes, key = { it.id }) { note -> NoteCard(note, styles, onClick = { onOpen(note.id) }, modifier = Modifier.animateItem()) }
+    items(notes, key = { it.id }) { note -> NoteCard(note, styles, onClick = { onOpen(note.id) }, modifier = animated()) }
 }
 
-/** A note's title and the start of its text or unticked items. */
+/** A note's title and the start of its text or unticked items, on a grey card that gives a little when pressed. */
 @Composable
 private fun NoteCard(note: Note, styles: Markdown.Styles, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    Card(onClick = onClick, modifier = modifier.fillMaxWidth()) {
+    val interactions = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        modifier = modifier.rangePressScale(interactions).fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = colors.surfaceContainer,
+        interactionSource = interactions,
+    ) {
+      Column {
         // The first picture across the top, as Keep shows them; a locked note's stays hidden.
         val picture = note.images.firstOrNull()?.takeUnless { note.locked }
         if (picture != null) {
@@ -233,15 +327,18 @@ private fun NoteCard(note: Note, styles: Markdown.Styles, onClick: () -> Unit, m
             NoteImage(picture, width, Modifier.fillMaxWidth().heightIn(max = 220.dp), contentScale = ContentScale.Crop)
         }
         val hasText = note.locked || note.title.isNotBlank() || note.body.isNotBlank() || note.items.orEmpty().any { it.text.isNotBlank() }
-        if (hasText) Column(Modifier.padding(RangeSpace.s4), verticalArrangement = Arrangement.spacedBy(RangeSpace.s2)) {
+        if (hasText) Column(Modifier.padding(horizontal = RangeSpace.s4, vertical = RangeSpace.s3 + 2.dp), verticalArrangement = Arrangement.spacedBy(RangeSpace.s2)) {
             if (note.locked) {
-                Text(
-                    note.title.trim().ifEmpty { stringResource(R.string.note_locked_untitled) },
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Icon(RangeIcons.Lock, contentDescription = stringResource(R.string.note_locked), modifier = Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RangeSpace.s2)) {
+                    Text(
+                        note.title.trim().ifEmpty { stringResource(R.string.note_locked_untitled) },
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(RangeIcons.Lock, contentDescription = stringResource(R.string.note_locked), modifier = Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+                }
                 return@Column
             }
             if (note.title.isNotBlank()) {
@@ -253,6 +350,7 @@ private fun NoteCard(note: Note, styles: Markdown.Styles, onClick: () -> Unit, m
                     Text(
                         Markdown.preview(note.body.trim(), styles),
                         style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
                         maxLines = 10,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -260,11 +358,17 @@ private fun NoteCard(note: Note, styles: Markdown.Styles, onClick: () -> Unit, m
             } else {
                 val open = items.filter { !it.checked && it.text.isNotBlank() }
                 val ticked = items.count { it.checked && it.text.isNotBlank() }
-                Column(verticalArrangement = Arrangement.spacedBy(RangeSpace.s1)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     open.take(MAX_ITEMS).forEach { item ->
                         Row(horizontalArrangement = Arrangement.spacedBy(RangeSpace.s2)) {
-                            Icon(RangeIcons.CheckBoxOutlineBlank, contentDescription = null, modifier = Modifier.padding(top = 1.dp).size(18.dp), tint = colors.onSurfaceVariant)
-                            Text(item.text, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            // An empty box in the shape of the app's checkbox, small.
+                            Box(
+                                Modifier
+                                    .padding(top = 3.dp)
+                                    .size(14.dp)
+                                    .border(1.5.dp, colors.onSurfaceVariant, RoundedCornerShape(4.dp)),
+                            )
+                            Text(item.text, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (open.size > MAX_ITEMS) Text("…", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
@@ -272,12 +376,13 @@ private fun NoteCard(note: Note, styles: Markdown.Styles, onClick: () -> Unit, m
                         Text(
                             pluralStringResource(R.plurals.checklist_more_ticked, ticked, ticked),
                             style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
+                            color = colors.outline,
                         )
                     }
                 }
             }
         }
+      }
     }
 }
 
