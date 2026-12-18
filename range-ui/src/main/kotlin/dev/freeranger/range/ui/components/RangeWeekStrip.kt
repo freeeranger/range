@@ -1,24 +1,28 @@
 package dev.freeranger.range.ui.components
 
+import androidx.compose.runtime.getValue
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +32,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.freeranger.range.ui.theme.RangeMotion
+import dev.freeranger.range.ui.theme.cellOffset
+import dev.freeranger.range.ui.theme.cellWidth
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -65,12 +72,25 @@ fun RangeWeekStrip(
 
     HorizontalPager(state, modifier, key = { it }) { page ->
         val start = origin.plusWeeks(page.toLong())
+        val index = ChronoUnit.DAYS.between(start, selected).toInt()
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            // The selected day's fill is one block that slides from day to day.
+            if (index in 0..6) {
+                val x by animateDpAsState(cellOffset(maxWidth, 7, CELL_GAP, index), RangeMotion.slide(), label = "selectedDay")
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .wrapContentWidth(Alignment.Start)
+                        .offset(x = x)
+                        .width(cellWidth(maxWidth, 7, CELL_GAP))
+                        .background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium),
+                )
+            }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp)
                 .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(CELL_GAP),
         ) {
             for (offset in 0L until 7L) {
                 val day = start.plusDays(offset)
@@ -87,6 +107,7 @@ fun RangeWeekStrip(
                     modifier = Modifier.weight(1f),
                 )
             }
+        }
         }
     }
 }
@@ -107,7 +128,6 @@ private fun DayCell(
     val colors = MaterialTheme.colorScheme
     // Faded, not disabled, unless it can't be picked: a past day in Tasks still opens.
     val fade = if (faded && !selected) FADED_ALPHA else 1f
-    val container by animateColorAsState(if (selected) colors.primary else Color.Transparent, label = "dayContainer")
     val content by animateColorAsState(
         when {
             selected -> colors.onPrimary
@@ -119,7 +139,6 @@ private fun DayCell(
     Column(
         modifier = modifier
             .clip(MaterialTheme.shapes.medium)
-            .background(container)
             .selectable(selected = selected, enabled = enabled, role = Role.Tab, onClick = onClick)
             .semantics { contentDescription = description }
             .padding(vertical = 8.dp),
@@ -148,3 +167,4 @@ private fun DayCell(
 }
 
 private const val FADED_ALPHA = 0.45f
+private val CELL_GAP = 4.dp

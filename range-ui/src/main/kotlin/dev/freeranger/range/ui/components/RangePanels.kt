@@ -1,10 +1,24 @@
 package dev.freeranger.range.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -13,6 +27,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,7 +41,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,7 +64,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.freeranger.range.ui.icons.RangeIcons
+import dev.freeranger.range.ui.theme.RangeMotion
 import dev.freeranger.range.ui.theme.RangeSpace
+import dev.freeranger.range.ui.theme.cellOffset
+import dev.freeranger.range.ui.theme.cellWidth
+import dev.freeranger.range.ui.theme.rangePressScale
 
 /**
  * Range's panel language, in the spirit of a design tool's: content sits in grey cards on the
@@ -129,113 +150,112 @@ fun RangePropertyRow(icon: ImageVector, label: String, value: String, onClick: (
     ) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge)
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = valueColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        AnimatedContent(
+            targetState = value,
             modifier = Modifier.weight(1f),
-            textAlign = TextAlign.End,
-        )
+            transitionSpec = { RangeMotion.roll(up = true) { it / 3 } using SizeTransform(clip = false) },
+            contentAlignment = Alignment.CenterEnd,
+            label = "propertyValue",
+        ) { shown ->
+            Text(
+                shown,
+                style = MaterialTheme.typography.bodyMedium,
+                color = valueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.End,
+            )
+        }
         Icon(RangeIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
     }
 }
 
 /**
- * A segmented control on a grey track: the chosen segment is raised in a lighter grey. Material's
- * segmented buttons are outlined pills; this is the flatter kind design tools use.
+ * A segmented control on a grey track: the chosen segment is raised in a lighter grey that slides
+ * to whichever is picked. Material's segmented buttons are outlined pills; this is the flatter
+ * kind design tools use.
  */
 @Composable
 fun RangeSegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    Row(
+    val thumb = RoundedCornerShape(8.dp)
+    BoxWithConstraints(
         modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
             .background(colors.surfaceContainer)
-            .padding(3.dp)
-            .selectableGroup(),
+            .padding(3.dp),
     ) {
-        options.forEachIndexed { index, option ->
-            val on = index == selected
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(36.dp)
-                    .then(
-                        if (on) {
-                            Modifier
-                                .shadow(2.dp, RoundedCornerShape(8.dp))
-                                .background(colors.secondaryContainer, RoundedCornerShape(8.dp))
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .clip(RoundedCornerShape(8.dp))
-                    .selectable(selected = on, role = Role.Tab, onClick = { onSelect(index) }),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    option,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant,
-                    maxLines = 1,
+        val width = cellWidth(maxWidth, options.size, 0.dp)
+        val x by animateDpAsState(cellOffset(maxWidth, options.size, 0.dp, selected), RangeMotion.slide(), label = "segmentThumb")
+        Box(
+            Modifier
+                .offset(x = x)
+                .width(width)
+                .height(36.dp)
+                .shadow(2.dp, thumb)
+                .background(colors.secondaryContainer, thumb),
+        )
+        Row(Modifier.fillMaxWidth().selectableGroup()) {
+            options.forEachIndexed { index, option ->
+                val on = index == selected
+                val text by animateColorAsState(
+                    if (on) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                    RangeMotion.fade(),
+                    label = "segmentText",
                 )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .clip(thumb)
+                        .selectable(selected = on, role = Role.Tab, onClick = { onSelect(index) }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(option, style = MaterialTheme.typography.labelLarge, color = text, maxLines = 1)
+                }
             }
         }
     }
 }
 
-/** A floating toolbar at the bottom of a screen, holding [RangeToolbarItem]s and one [RangeToolbarAction]. */
+/**
+ * A screen's one main action, floating at the bottom in the accent: "+ New task". It folds to
+ * just its icon while [expanded] is false, as when the list under it scrolls on.
+ */
 @Composable
-fun RangeFloatingToolbar(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+fun RangeFloatingButton(icon: ImageVector, text: String, onClick: () -> Unit, modifier: Modifier = Modifier, expanded: Boolean = true) {
     val colors = MaterialTheme.colorScheme
+    val interactions = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier
-            .shadow(12.dp, RoundedCornerShape(16.dp))
-            .background(colors.surfaceContainer, RoundedCornerShape(16.dp))
-            .border(1.dp, colors.outlineVariant, RoundedCornerShape(16.dp))
-            .padding(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        content = content,
-    )
-}
-
-/** A tool in a [RangeFloatingToolbar]: grey, raised when [selected]. */
-@Composable
-fun RangeToolbarItem(icon: ImageVector, contentDescription: String, onClick: () -> Unit, selected: Boolean = false) {
-    val colors = MaterialTheme.colorScheme
-    Box(
-        Modifier
-            .size(44.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) colors.surfaceContainerHigh else Color.Transparent)
-            .clickable(role = Role.Button, onClickLabel = contentDescription, onClick = onClick)
-            .semantics { this.contentDescription = contentDescription },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = if (selected) colors.onSurface else colors.onSurfaceVariant)
-    }
-}
-
-/** The toolbar's main action, filled with the accent: adding something. */
-@Composable
-fun RangeToolbarAction(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Box(
-        Modifier
-            .padding(horizontal = 4.dp)
-            .width(56.dp)
-            .height(44.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .rangePressScale(interactions)
+            .shadow(10.dp, shape, ambientColor = colors.primary, spotColor = colors.primary)
+            .clip(shape)
             .background(colors.primary)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { this.contentDescription = contentDescription },
-        contentAlignment = Alignment.Center,
+            .clickable(interactions, ripple(color = colors.onPrimary), role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = text }
+            .height(56.dp)
+            .animateContentSize(RangeMotion.slide())
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = colors.onPrimary)
+        Icon(icon, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(24.dp))
+        AnimatedVisibility(
+            expanded,
+            enter = fadeIn(RangeMotion.fade()) + expandHorizontally(RangeMotion.slide(), expandFrom = Alignment.Start),
+            exit = fadeOut(RangeMotion.fade()) + shrinkHorizontally(RangeMotion.slide(), shrinkTowards = Alignment.Start),
+        ) {
+            Text(
+                text,
+                modifier = Modifier.padding(start = 8.dp, end = 6.dp).clearAndSetSemantics {},
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.onPrimary,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -257,11 +277,12 @@ fun RangeMainButton(
         }
         Text(text, style = MaterialTheme.typography.titleMedium)
     }
-    val size = modifier.fillMaxWidth().height(52.dp)
+    val interactions = remember { MutableInteractionSource() }
+    val size = modifier.rangePressScale(interactions).fillMaxWidth().height(52.dp)
     if (outlined) {
-        OutlinedButton(onClick = onClick, modifier = size, enabled = enabled, shape = shape, content = inner)
+        OutlinedButton(onClick = onClick, modifier = size, enabled = enabled, shape = shape, interactionSource = interactions, content = inner)
     } else {
-        Button(onClick = onClick, modifier = size, enabled = enabled, shape = shape, colors = ButtonDefaults.buttonColors(), content = inner)
+        Button(onClick = onClick, modifier = size, enabled = enabled, shape = shape, colors = ButtonDefaults.buttonColors(), interactionSource = interactions, content = inner)
     }
 }
 
