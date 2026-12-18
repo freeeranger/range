@@ -12,6 +12,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -78,6 +79,11 @@ import dev.freeranger.range.ui.theme.rangePressScale
 /** How far a key gives when pressed: more than a button's, since a keypad is pressed all the time. */
 private const val KEY_PRESSED_SCALE = 0.93f
 
+/** The keypad's one rhythm: the gap between any two keys or rows, and each kind of row's height. */
+internal val KeyGap = 8.dp
+internal val FunctionKeyHeight = 44.dp
+internal val DigitKeyHeight = 56.dp
+
 /** One key: [content] centred on [container], shrinking a little while pressed. */
 @Composable
 internal fun CalcKey(
@@ -116,8 +122,8 @@ internal fun Keypad(decimal: Char, keyHeight: Dp, gap: Dp, onKey: (String) -> Un
             listOf("1", "2", "3", "+"),
             listOf("0", decimal.toString(), "abc", "="),
         )
-        // Digits fit the height they get; landscape squeezes the rows.
-        val digits = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Normal, fontSize = if (keyHeight < 48.dp) 22.sp else 27.sp)
+        // Digits and operators a size up from the function keys' labels; words a size down, quieter.
+        val digits = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium)
         val words = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium)
         rows.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -136,7 +142,7 @@ internal fun Keypad(decimal: Char, keyHeight: Dp, gap: Dp, onKey: (String) -> Un
                         description = if (key == "⌫") stringResource(R.string.key_delete) else null,
                     ) {
                         when (key) {
-                            "⌫" -> Icon(RangeIcons.Backspace, contentDescription = null, modifier = Modifier.size(24.dp))
+                            "⌫" -> Icon(RangeIcons.Backspace, contentDescription = null, modifier = Modifier.size(22.dp))
                             "()" -> Text("( )", style = words)
                             "abc", "AC" -> Text(key, style = words)
                             else -> Text(key, style = digits)
@@ -216,7 +222,7 @@ internal fun Functions(
 }
 
 /** How tall the function keys are: short above the keypad, as tall as the keypad's beside it. */
-private val LocalKeyHeight = staticCompositionLocalOf { 44.dp }
+private val LocalKeyHeight = staticCompositionLocalOf { FunctionKeyHeight }
 
 @Composable
 private fun RowScope.FunctionKey(
@@ -249,7 +255,7 @@ private fun RowScope.FunctionKey(
 }
 
 private val FunctionText: TextStyle
-    @Composable get() = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
+    @Composable get() = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium)
 
 /** The grip at the top of the keypad's panel: dragging it, or the keys, down shows the whole sheet. */
 @Composable
@@ -258,7 +264,7 @@ internal fun PanelGrip(modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxWidth()
-            .height(14.dp)
+            .height(16.dp)
             .drawBehind {
                 val width = 32.dp.toPx()
                 val y = size.height / 2
@@ -268,35 +274,23 @@ internal fun PanelGrip(modifier: Modifier = Modifier) {
 }
 
 /**
- * ans and the last few answers, newest first, to drop into the line being written. A new answer
- * slides in at the front.
+ * ans and the last few answers, newest first, to drop into the line being written: outlined, the
+ * quietest keys, as tall as the function keys. A new answer slides in at the front.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun AnswerChips(
-    answers: List<String>,
-    onInsert: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-    // Raised inside the keypad's panel; a card's grey when on the page, as beside the keys in landscape.
-    container: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
-) {
+internal fun AnswerChips(answers: List<String>, onInsert: (String) -> Unit, modifier: Modifier = Modifier) {
     AnimatedVisibility(
         answers.isNotEmpty(),
         modifier = modifier,
         enter = expandVertically(RangeMotion.slide()) + fadeIn(RangeMotion.fade()),
         exit = shrinkVertically(RangeMotion.slide()) + fadeOut(RangeMotion.fade()),
     ) {
-        LazyRow(
-            contentPadding = contentPadding,
-            horizontalArrangement = Arrangement.spacedBy(RangeSpace.s2),
-        ) {
-            item(key = "ans") { AnswerChip("ans", dim = true, container = container, onClick = { onInsert("ans") }, modifier = Modifier.animateItem()) }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(KeyGap)) {
+            item(key = "ans") { AnswerChip("ans", dim = true, onClick = { onInsert("ans") }, modifier = Modifier.animateItem()) }
             items(answers, key = { it }) { text ->
                 AnswerChip(
                     text,
                     dim = false,
-                    container = container,
                     onClick = { onInsert(text) },
                     modifier = Modifier.animateItem(fadeInSpec = tween(220, delayMillis = 60), placementSpec = RangeMotion.placement, fadeOutSpec = tween(160)),
                 )
@@ -306,19 +300,17 @@ internal fun AnswerChips(
 }
 
 @Composable
-private fun AnswerChip(text: String, dim: Boolean, container: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun AnswerChip(text: String, dim: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    // A slim chip in a full-height touch target.
-    Box(modifier.heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
-        CalcKey(
-            onClick = onClick,
-            container = container,
-            content = if (dim) colors.onSurfaceVariant else colors.onSurface,
-            modifier = Modifier.height(36.dp).widthIn(min = 52.dp),
-            shape = MaterialTheme.shapes.small,
-        ) {
-            Text(text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = RangeSpace.s3), maxLines = 1)
-        }
+    val shape = MaterialTheme.shapes.medium
+    CalcKey(
+        onClick = onClick,
+        container = Color.Transparent,
+        content = if (dim) colors.onSurfaceVariant else colors.onSurface,
+        modifier = modifier.height(FunctionKeyHeight).widthIn(min = 56.dp).border(1.dp, colors.outlineVariant, shape),
+        shape = shape,
+    ) {
+        Text(text, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium), modifier = Modifier.padding(horizontal = RangeSpace.s4), maxLines = 1)
     }
 }
 

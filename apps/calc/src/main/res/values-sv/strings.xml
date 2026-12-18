@@ -9,6 +9,7 @@
 
     <string name="menu_clear">Rensa bladet</string>
     <string name="sheet_cleared">Bladet rensat</string>
+    <string name="sheet_empty">Skriv en uträkning, eller tryck på abc för enheter, valutor, datum och namn.</string>
     <string name="keypad">Knappsats</string>
     <string name="key_delete">Radera</string>
     <string name="key_more">Fler funktioner</string>

@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -110,6 +111,7 @@ import dev.freeranger.range.calc.math.Solution
 import dev.freeranger.range.calc.math.Solutions
 import dev.freeranger.range.calc.math.UnitTable
 import dev.freeranger.range.calc.math.Value
+import dev.freeranger.range.ui.components.RangeCardMargin
 import dev.freeranger.range.ui.components.RangeFloatingButton
 import dev.freeranger.range.ui.components.rangeCardItem
 import dev.freeranger.range.ui.icons.RangeIcons
@@ -202,17 +204,25 @@ fun CalcScreen(
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val resources = LocalContext.current.resources
-    val listState = rememberLazyListState()
+    // The tape above the keypad and the whole sheet scroll apart, so each keeps its place.
+    val tapeState = rememberLazyListState()
+    val sheetState = rememberLazyListState()
+    // Focus goes to the line being written where it shows; a page on its way out gets a spare.
+    val spareFocus = remember { FocusRequester() }
     val colors = MaterialTheme.colorScheme
     val change = { value: TextFieldValue -> actions.change(value) }
     // Earlier answers, newest first, to drop into the line being written.
     val answers = remember(results, editing) {
         results.take(editing).mapNotNull { it.value }.reversed().mapNotNull { insertable(it, format) }.distinct().take(3)
     }
+    val compact = mode == InputMode.Keypad && showingKeypad
+    val listState = if (compact) tapeState else sheetState
 
-    LaunchedEffect(editing, lines.size) { listState.animateScrollToItem(editing) }
-    // The line being written grows when its answer moves under it: keep all of it in view.
+    // The tape lists lines from its foot up, so the line being written stays in view however it grows.
+    LaunchedEffect(editing, lines.size, compact) { listState.animateScrollToItem(if (compact) lines.lastIndex - editing else editing) }
+    // On the whole sheet, the line being written grows when its answer moves under it: keep all of it in view.
     LaunchedEffect(listState, editing) {
+        if (compact) return@LaunchedEffect
         snapshotFlow {
             val info = listState.layoutInfo
             info.visibleItemsInfo.firstOrNull { it.index == editing }?.let { it.offset + it.size - info.viewportEndOffset + info.afterContentPadding }
@@ -277,49 +287,78 @@ fun CalcScreen(
 
     BoxWithConstraints(modifier) {
         // Turned on its side, the sheet goes left and every key fits on the right, as on Google's calculator.
-        val landscape = maxWidth > maxHeight && mode == InputMode.Keypad && showingKeypad
-        val compact = mode == InputMode.Keypad && showingKeypad
+        val landscape = maxWidth > maxHeight && compact
         val writing = editing.takeIf { mode == InputMode.Keyboard || showingKeypad }
         val places = remember(lines, results, writing) { sheetPlaces(lines, results.map { it.kind }, writing) }
-        val sheet = @Composable { sheetModifier: Modifier, bottom: Dp ->
-            LazyColumn(
-                sheetModifier,
-                state = listState,
-                verticalArrangement = Arrangement.Bottom,
-                contentPadding = PaddingValues(top = RangeSpace.s2, bottom = bottom),
-            ) {
+        val open = { index: Int ->
+            if (mode == InputMode.Keypad) showingKeypad = true
+            actions.edit(index)
+        }
+        // One line: a row of the tape above the keypad, or of its card on the whole sheet.
+        val line = @Composable { index: Int, text: String, inTape: Boolean, active: Boolean, rowModifier: Modifier ->
+            val result = results.getOrNull(index) ?: LineResult(LineResult.Kind.Text)
+            val answer = result.value?.let { format.format(it) }
+            val decimal = result.value?.takeIf { format.isExact(it) }?.let { format.format(it, fractions = false) }
+            val copy = {
+                result.value?.let {
+                    clipboard.setText(AnnotatedString(insertable(it, format) ?: format.format(it)))
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+                Unit
+            }
+            val lineFocus = if (active) focus else spareFocus
+            when {
+                index == writing && inTape && index == lines.lastIndex -> Display(field, answer, decimal, mode, change, lineFocus, actions.commit, rowModifier)
+                index == writing -> EditingRow(field, answer, mode, change, lineFocus, actions.commit, rowModifier)
+                else -> LineRow(text, result, answer, dim = inTape, onClick = { open(index) }, onLongClick = copy, modifier = rowModifier)
+            }
+        }
+        // Above the keypad: one card filling the space, the lines settling at its foot like a calculator's tape.
+        val tape = @Composable { tapeModifier: Modifier, state: LazyListState, active: Boolean, header: (@Composable () -> Unit)? ->
+            Box(tapeModifier.padding(horizontal = RangeCardMargin).clip(MaterialTheme.shapes.large).background(colors.surfaceContainer)) {
+                LazyColumn(
+                    Modifier.fillMaxSize().padding(top = if (header != null) 48.dp else 0.dp),
+                    state = state,
+                    reverseLayout = true,
+                ) {
+                    items(lines.size, key = { lines.lastIndex - it }) { position ->
+                        val index = lines.lastIndex - position
+                        val text = lines[index]
+                        val gap = { i: Int -> lines[i].isBlank() && i != writing }
+                        if (gap(index)) {
+                            Box(animated().fillMaxWidth().height(RangeSpace.s3).clickable { open(index) })
+                        } else {
+                            line(index, text, true, active, animated().topHairline(index > 0 && !gap(index - 1), full = (index == writing && index != lines.lastIndex) || index - 1 == writing))
+                        }
+                    }
+                }
+                if (header != null) Box(Modifier.align(Alignment.TopEnd)) { header() }
+                // A first, empty sheet says what more it can do than the keys show.
+                if (lines.size == 1 && field.text.isEmpty()) {
+                    Text(
+                        stringResource(R.string.sheet_empty),
+                        modifier = Modifier.align(Alignment.Center).padding(horizontal = RangeSpace.s8),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+        // The whole sheet: a card per block, under its heading, from the top.
+        val sheet = @Composable { sheetModifier: Modifier, state: LazyListState, active: Boolean, bottom: Dp ->
+            LazyColumn(sheetModifier, state = state, contentPadding = PaddingValues(top = RangeSpace.s2, bottom = bottom)) {
                 itemsIndexed(lines, key = { index, _ -> index }) { index, text ->
-                    val result = results.getOrNull(index) ?: LineResult(LineResult.Kind.Text)
-                    val answer = result.value?.let { format.format(it) }
-                    val decimal = result.value?.takeIf { format.isExact(it) }?.let { format.format(it, fractions = false) }
-                    val open = {
-                        if (mode == InputMode.Keypad) showingKeypad = true
-                        actions.edit(index)
-                    }
-                    val copy = {
-                        result.value?.let {
-                            clipboard.setText(AnnotatedString(insertable(it, format) ?: format.format(it)))
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        }
-                        Unit
-                    }
                     when (val place = places[index]) {
-                        Place.Gap -> Box(animated().fillMaxWidth().height(RangeSpace.s4).clickable(onClick = open))
-                        Place.Title -> Title(text, onClick = open, modifier = animated())
-                        is Place.Row -> {
-                            val row = animated().rangeCardItem(place.index, place.count)
-                            when {
-                                index == writing && compact && index == lines.lastIndex -> Display(field, answer, decimal, mode, change, focus, actions.commit, row)
-                                index == writing -> EditingRow(field, answer, mode, change, focus, actions.commit, row)
-                                else -> LineRow(text, result, answer, dim = compact, onClick = open, onLongClick = copy, modifier = row)
-                            }
-                        }
+                        Place.Gap -> Box(animated().fillMaxWidth().height(RangeSpace.s4).clickable { open(index) })
+                        Place.Title -> Title(text, onClick = { open(index) }, modifier = animated())
+                        is Place.Row -> line(index, text, false, active, animated().rangeCardItem(place.index, place.count, dividerInset = if (index == writing || index - 1 == writing) 0.dp else RangeSpace.s4))
                     }
                 }
             }
         }
-        val chips = @Composable { chipsModifier: Modifier, container: Color ->
-            AnswerChips(answers, onInsert = { change(keys.insert(field, it)) }, modifier = chipsModifier, container = container)
+        val chips = @Composable { chipsModifier: Modifier ->
+            AnswerChips(answers, onInsert = { change(keys.insert(field, it)) }, modifier = chipsModifier)
         }
         val functions = @Composable { all: Boolean, keyHeight: Dp, gap: Dp ->
             Functions(
@@ -361,39 +400,46 @@ fun CalcScreen(
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .padding(vertical = RangeSpace.s2),
                 ) {
-                    Column(Modifier.weight(1f).fillMaxHeight()) {
-                        Box(Modifier.fillMaxWidth().padding(end = RangeSpace.s1), contentAlignment = Alignment.TopEnd) { menuButton() }
-                        sheet(Modifier.weight(1f).fillMaxWidth(), RangeSpace.s2)
-                        chips(Modifier.padding(horizontal = RangeSpace.s3), colors.surfaceContainer)
+                    // The ⋯ sits in the tape's corner, so the tape and the keys' panel line up top and bottom.
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(KeyGap)) {
+                        tape(Modifier.weight(1f).fillMaxWidth(), tapeState, true, menuButton)
+                        chips(Modifier.padding(horizontal = RangeCardMargin))
                     }
                     // Functions beside the keypad, as tall as the height allows, in one panel.
                     val rows = 5
-                    val gap = 6.dp
-                    val inset = RangeSpace.s2
-                    val keyHeight = ((this@BoxWithConstraints.maxHeight - RangeSpace.s2 * 2 - inset * 2 - gap * (rows - 1)) / rows).coerceIn(32.dp, 58.dp)
+                    val inset = KeyGap
+                    val keyHeight = ((this@BoxWithConstraints.maxHeight - RangeSpace.s2 * 2 - inset * 2 - KeyGap * (rows - 1)) / rows).coerceIn(32.dp, 64.dp)
                     Row(
                         Modifier
                             .weight(1.5f)
-                            .align(Alignment.CenterVertically)
+                            .fillMaxHeight()
                             .padding(end = RangeSpace.s2)
                             .clip(MaterialTheme.shapes.extraLarge)
                             .background(colors.surfaceContainer)
                             .padding(inset),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(RangeSpace.s3),
+                        horizontalArrangement = Arrangement.spacedBy(RangeSpace.s4),
                     ) {
-                        Box(Modifier.weight(1f)) { functions(true, keyHeight, gap) }
-                        Box(Modifier.weight(1f)) { Keypad(decimal = format.decimal, keyHeight = keyHeight, gap = gap, onKey = press, onKeyboard = { mode = InputMode.Keyboard }) }
+                        Box(Modifier.weight(1f)) { functions(true, keyHeight, KeyGap) }
+                        Box(Modifier.weight(1f)) { Keypad(decimal = format.decimal, keyHeight = keyHeight, gap = KeyGap, onKey = press, onKeyboard = { mode = InputMode.Keyboard }) }
                     }
                 }
             } else {
                 Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
                     val sheetOnly = mode == InputMode.Keypad && !showingKeypad
-                    sheet(
-                        Modifier.weight(1f).fillMaxWidth().then(if (sheetOnly) Modifier.navigationBarsPadding() else Modifier),
-                        // Room for the keypad button over the end of the sheet.
-                        if (sheetOnly) 96.dp else RangeSpace.s3,
-                    )
+                    AnimatedContent(
+                        targetState = compact,
+                        modifier = Modifier.weight(1f).fillMaxWidth().then(if (sheetOnly) Modifier.navigationBarsPadding() else Modifier),
+                        transitionSpec = { RangeMotion.swap() },
+                        label = "sheet",
+                    ) { inTape ->
+                        if (inTape) {
+                            tape(Modifier.fillMaxSize().padding(bottom = RangeSpace.s3), tapeState, inTape == compact, null)
+                        } else {
+                            // Room for the keypad button over the end of the sheet.
+                            sheet(Modifier.fillMaxSize(), sheetState, inTape == compact, if (sheetOnly) 96.dp else RangeSpace.s3)
+                        }
+                    }
                     if (mode == InputMode.Keyboard) {
                         Accessory(
                             onKeypad = {
@@ -405,19 +451,32 @@ fun CalcScreen(
                         )
                     }
                     AnimatedVisibility(
-                        mode == InputMode.Keypad && showingKeypad,
+                        compact,
                         enter = slideInVertically(RangeMotion.slide()) { it } + fadeIn(RangeMotion.fade()),
                         exit = slideOutVertically(RangeMotion.slide()) { it } + fadeOut(RangeMotion.fade()),
                     ) {
                         KeypadPanel(onHide = { showingKeypad = false }) {
-                            chips(Modifier, colors.surfaceContainerHigh)
-                            functions(false, 44.dp, 8.dp)
-                            Keypad(decimal = format.decimal, keyHeight = 56.dp, gap = 8.dp, onKey = press, onKeyboard = { mode = InputMode.Keyboard })
+                            chips(Modifier)
+                            functions(false, FunctionKeyHeight, KeyGap)
+                            Keypad(decimal = format.decimal, keyHeight = DigitKeyHeight, gap = KeyGap, onKey = press, onKeyboard = { mode = InputMode.Keyboard })
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * A hairline across the top of a tape row, from where its text starts, when [show]; [full] width
+ * above and below the raised line being written, so it closes that off cleanly.
+ */
+@Composable
+private fun Modifier.topHairline(show: Boolean, full: Boolean = false): Modifier {
+    val line = MaterialTheme.colorScheme.outlineVariant
+    return if (!show) this else drawBehind {
+        val start = if (full) 0f else RangeSpace.s4.toPx()
+        drawLine(line, Offset(start, 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx())
     }
 }
 
@@ -446,8 +505,8 @@ private fun KeypadPanel(onHide: () -> Unit, content: @Composable () -> Unit) {
                 )
             }
             .navigationBarsPadding()
-            .padding(start = RangeSpace.s3, end = RangeSpace.s3, bottom = RangeSpace.s3),
-        verticalArrangement = Arrangement.spacedBy(RangeSpace.s1),
+            .padding(start = RangeCardMargin, end = RangeCardMargin, bottom = RangeCardMargin),
+        verticalArrangement = Arrangement.spacedBy(KeyGap),
     ) {
         PanelGrip()
         content()
@@ -654,14 +713,14 @@ private fun LineRow(text: String, result: LineResult, answer: String?, dim: Bool
     val colors = MaterialTheme.colorScheme
     val style = when (result.kind) {
         LineResult.Kind.Heading -> MaterialTheme.typography.titleMedium.copy(color = colors.onSurface)
-        LineResult.Kind.Comment -> MaterialTheme.typography.bodyLarge.copy(color = colors.outline)
+        LineResult.Kind.Comment -> MaterialTheme.typography.bodyMedium.copy(color = colors.onSurfaceVariant)
         else -> MaterialTheme.typography.bodyLarge.copy(color = if (dim) colors.onSurfaceVariant else colors.onSurface)
     }
     Box(
         modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .heightIn(min = if (dim) 44.dp else 56.dp)
+            .heightIn(min = if (dim) 48.dp else 56.dp)
             .padding(horizontal = RangeSpace.s4, vertical = if (dim) RangeSpace.s2 else RangeSpace.s3),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -674,7 +733,12 @@ private fun LineRow(text: String, result: LineResult, answer: String?, dim: Bool
                         it,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = if (dim) FontWeight.Normal else FontWeight.Medium,
-                        color = if (dim && result.name == null) colors.onSurfaceVariant else colors.primary,
+                        // Named values, which later lines use, in the accent; the rest plain, and grey above the keypad.
+                        color = when {
+                            result.name != null -> colors.primary
+                            dim -> colors.onSurfaceVariant
+                            else -> colors.onSurface
+                        },
                         textAlign = TextAlign.End,
                     )
                 }
