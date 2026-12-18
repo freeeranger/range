@@ -1,51 +1,142 @@
 #!/usr/bin/env python3
-"""Regenerate range-ui's RangeIcons.kt from Material Symbols.
+"""Regenerate range-ui's RangeIcons.kt, and the notification drawables, from Hugeicons.
 
 Usage: python3 -I scripts/icons.py
-Reads symbol names from range-ui/icons.txt (one per line, e.g. "arrow_back"), downloads each
-one's Android vector from Google's material-design-icons repository (Rounded style, 24dp,
-weight 400) and writes its path data out as a Compose ImageVector.
+Reads range-ui/icons.txt: "name Icon" lines become RangeIcons entries, "@path Icon" lines vector
+drawables (a launcher-shortcut foreground when the file ends in _foreground.xml). Each icon comes
+from the free Hugeicons package (Stroke Rounded, MIT) on npm, pinned to VERSION, and is written out
+as stroked paths on its 24 x 24 grid.
 """
 
 import re
 import sys
 import urllib.request
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 NAMES = ROOT / "range-ui" / "icons.txt"
 OUT = ROOT / "range-ui/src/main/kotlin/dev/freeranger/range/ui/icons/RangeIcons.kt"
-STYLE = "materialsymbolsrounded"
-SOURCE = "https://raw.githubusercontent.com/google/material-design-icons/master/symbols/android/{name}/{style}/{name}_24px.xml"
-ANDROID = "{http://schemas.android.com/apk/res/android}"
+VERSION = "4.5.0"
+SOURCE = "https://cdn.jsdelivr.net/npm/@hugeicons/core-free-icons@{version}/dist/esm/{icon}Icon.js"
 
 
 def kotlin_name(name):
     return "".join(part.capitalize() for part in name.split("_"))
 
 
-def main():
-    names = [n.strip() for n in NAMES.read_text().splitlines() if n.strip() and not n.startswith("#")]
-    entries = []
-    for name in sorted(set(names)):
-        with urllib.request.urlopen(SOURCE.format(name=name, style=STYLE)) as response:
-            vector = ET.fromstring(response.read())
-        if vector.get(f"{ANDROID}viewportWidth") != "960":
-            raise ValueError(f"{name}: expected a 960 viewport")
-        paths = [p.get(f"{ANDROID}pathData") for p in vector.iter("path")]
-        args = ", ".join(f'"{p}"' for p in paths)
-        entries.append(f'    val {kotlin_name(name)} by lazy {{ symbol("{name}", {args}) }}')
-        print(f"  {name}", file=sys.stderr)
+def number(value):
+    return float(value) if value else 0.0
 
+
+def fmt(value):
+    return f"{value:g}"
+
+
+def path_data(tag, attrs):
+    """An SVG shape as path data, so every element can become a path."""
+    if tag == "path":
+        return attrs["d"]
+    if tag == "circle":
+        cx, cy, r = (number(attrs.get(k)) for k in ("cx", "cy", "r"))
+        return f"M{fmt(cx - r)} {fmt(cy)}a{fmt(r)} {fmt(r)} 0 1 0 {fmt(2 * r)} 0a{fmt(r)} {fmt(r)} 0 1 0 {fmt(-2 * r)} 0Z"
+    if tag == "ellipse":
+        cx, cy, rx, ry = (number(attrs.get(k)) for k in ("cx", "cy", "rx", "ry"))
+        return f"M{fmt(cx - rx)} {fmt(cy)}a{fmt(rx)} {fmt(ry)} 0 1 0 {fmt(2 * rx)} 0a{fmt(rx)} {fmt(ry)} 0 1 0 {fmt(-2 * rx)} 0Z"
+    if tag == "rect":
+        x, y, w, h = (number(attrs.get(k)) for k in ("x", "y", "width", "height"))
+        rx = number(attrs.get("rx") or attrs.get("ry"))
+        ry = number(attrs.get("ry") or attrs.get("rx"))
+        if rx == 0:
+            return f"M{fmt(x)} {fmt(y)}h{fmt(w)}v{fmt(h)}h{fmt(-w)}Z"
+        return (
+            f"M{fmt(x + rx)} {fmt(y)}h{fmt(w - 2 * rx)}a{fmt(rx)} {fmt(ry)} 0 0 1 {fmt(rx)} {fmt(ry)}"
+            f"v{fmt(h - 2 * ry)}a{fmt(rx)} {fmt(ry)} 0 0 1 {fmt(-rx)} {fmt(ry)}h{fmt(-(w - 2 * rx))}"
+            f"a{fmt(rx)} {fmt(ry)} 0 0 1 {fmt(-rx)} {fmt(-ry)}v{fmt(-(h - 2 * ry))}a{fmt(rx)} {fmt(ry)} 0 0 1 {fmt(rx)} {fmt(-ry)}Z"
+        )
+    if tag == "line":
+        return f"M{attrs['x1']} {attrs['y1']}L{attrs['x2']} {attrs['y2']}"
+    if tag in ("polyline", "polygon"):
+        points = attrs["points"].replace(",", " ").split()
+        pairs = [f"{points[i]} {points[i + 1]}" for i in range(0, len(points), 2)]
+        return "M" + "L".join(pairs) + ("Z" if tag == "polygon" else "")
+    raise ValueError(f"unsupported element <{tag}>")
+
+
+def load(icon):
+    """The icon's shapes, each as (path data, stroked, filled, stroke width)."""
+    with urllib.request.urlopen(SOURCE.format(version=VERSION, icon=icon)) as response:
+        js = response.read().decode()
+    shapes = []
+    for tag, body in re.findall(r'\["(\w+)", \{(.*?)\}\]', js):
+        attrs = dict(re.findall(r'(\w+): "([^"]*)"', body))
+        stroked = attrs.get("stroke", "none") != "none"
+        filled = attrs.get("fill", "none") != "none"
+        shapes.append((path_data(tag, attrs), stroked, filled, attrs.get("strokeWidth", "1.5")))
+    if not shapes:
+        raise ValueError(f"{icon}: no shapes found")
+    return shapes
+
+
+def kotlin_entry(name, icon):
+    shapes = ", ".join(f'Shape("{d}", {str(s).lower()}, {str(f).lower()}, {w}f)' for d, s, f, w in load(icon))
+    return f'    val {kotlin_name(name)} by lazy {{ icon("{name}", {shapes}) }}'
+
+
+def drawable(icon, shortcut=False):
+    """A white notification icon, or with shortcut an adaptive launcher-shortcut foreground: the icon
+    44dp wide in the middle of 108, in @color/shortcut_foreground."""
+    color = "@color/shortcut_foreground" if shortcut else "@android:color/white"
+    paths = []
+    for d, stroked, filled, width in load(icon):
+        attrs = [f'      android:pathData="{d}"']
+        if filled:
+            attrs.append(f'      android:fillColor="{color}"')
+        if stroked:
+            attrs += [
+                f'      android:strokeColor="{color}"',
+                f'      android:strokeWidth="{width}"',
+                '      android:strokeLineCap="round"',
+                '      android:strokeLineJoin="round"',
+            ]
+        paths.append("  <path\n" + "\n".join(attrs) + "/>")
+    if shortcut:
+        return (
+            f'<!-- Hugeicons "{icon}" (MIT), generated by scripts/icons.py, centred in an adaptive icon for a launcher shortcut. -->\n'
+            '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+            '    android:width="108dp"\n    android:height="108dp"\n    android:viewportWidth="108"\n    android:viewportHeight="108">\n'
+            '  <group android:scaleX="1.8333" android:scaleY="1.8333" android:translateX="32" android:translateY="32">\n'
+            + "\n".join("  " + line for p in paths for line in p.split("\n"))
+            + "\n  </group>\n</vector>\n"
+        )
+    return (
+        f'<!-- Hugeicons "{icon}" (MIT), generated by scripts/icons.py. Notification icons are white silhouettes; Android tints them. -->\n'
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+        '    android:width="24dp"\n    android:height="24dp"\n    android:viewportWidth="24"\n    android:viewportHeight="24">\n'
+        + "\n".join(paths)
+        + "\n</vector>\n"
+    )
+
+
+def main():
+    lines = [l.split() for l in NAMES.read_text().splitlines() if l.strip() and not l.startswith("#")]
+    entries = []
+    for name, icon in sorted(l for l in lines if not l[0].startswith("@")):
+        entries.append(kotlin_entry(name, icon))
+        print(f"  {name}: {icon}", file=sys.stderr)
     OUT.write_text(TEMPLATE.replace("ENTRIES", "\n".join(entries)))
     print(f"wrote {len(entries)} icons to {OUT.relative_to(ROOT)}", file=sys.stderr)
+    for target, icon in (l for l in lines if l[0].startswith("@")):
+        path = ROOT / target[1:]
+        path.write_text(drawable(icon, shortcut=path.name.endswith("_foreground.xml")))
+        print(f"wrote {icon} to {path.relative_to(ROOT)}", file=sys.stderr)
 
 
 TEMPLATE = '''package dev.freeranger.range.ui.icons
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
@@ -53,16 +144,29 @@ import androidx.compose.ui.unit.dp
 // Generated by scripts/icons.py from range-ui/icons.txt. Do not edit by hand.
 
 /**
- * Material Symbols, Rounded style (Apache 2.0, see the licences screen): the standard icons for
- * Material You apps. Material's Icon() tints them, so the fill colour here is irrelevant.
+ * Hugeicons, Stroke Rounded (MIT, see the licences screen). Material's Icon() tints them, so the
+ * colour here is irrelevant.
  */
 object RangeIcons {
 ENTRIES
 }
 
-private fun symbol(name: String, vararg paths: String): ImageVector =
-    ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 960f, viewportHeight = 960f)
-        .apply { paths.forEach { addPath(pathData = addPathNodes(it), fill = SolidColor(Color.Black)) } }
+private class Shape(val path: String, val stroked: Boolean, val filled: Boolean, val width: Float)
+
+private fun icon(name: String, vararg shapes: Shape): ImageVector =
+    ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        .apply {
+            shapes.forEach {
+                addPath(
+                    pathData = addPathNodes(it.path),
+                    fill = if (it.filled) SolidColor(Color.Black) else null,
+                    stroke = if (it.stroked) SolidColor(Color.Black) else null,
+                    strokeLineWidth = it.width,
+                    strokeLineCap = StrokeCap.Round,
+                    strokeLineJoin = StrokeJoin.Round,
+                )
+            }
+        }
         .build()
 '''
 
