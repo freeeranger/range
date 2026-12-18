@@ -1,0 +1,71 @@
+name: Nightly
+
+# Builds every app changed since the last nightly and puts it on the one rolling "nightly"
+# pre-release, replacing the build before, so the releases page never fills up with nightlies.
+# Apps on the Nightly update channel update from there.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One at a time, in order: each run picks up everything since the run before it.
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Pick the apps that changed
+        id: changed
+        # The nightly tag marks the commit the last nightly was built from.
+        run: python3 -I scripts/changed_apps.py "$(git rev-parse -q --verify refs/tags/nightly || true)" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        if: steps.changed.outputs.apps != ''
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.changed.outputs.apps != ''
+
+      - name: Load the signing key
+        if: steps.changed.outputs.apps != ''
+        env:
+          KEYSTORE: ${{ secrets.RANGE_KEYSTORE }}
+          PASSWORD: ${{ secrets.RANGE_KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/range.jks"
+          mkdir -p ~/.gradle
+          {
+            echo "range.signing.storeFile=$RUNNER_TEMP/range.jks"
+            echo "range.signing.storePassword=$PASSWORD"
+            echo "range.signing.keyAlias=range"
+            echo "range.signing.keyPassword=$PASSWORD"
+          } >> ~/.gradle/gradle.properties
+
+      - name: Build
+        if: steps.changed.outputs.apps != ''
+        run: ./gradlew $(for app in ${{ steps.changed.outputs.apps }}; do echo ":apps:$app:assembleGithubRelease"; done) -Prange.channel=nightly
+
+      - name: Publish
+        if: steps.changed.outputs.apps != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPS: ${{ steps.changed.outputs.apps }}
+        run: |
+          for app in $APPS; do python3 -I scripts/update_manifest.py "$app" "$app.apk" out; done
+          git tag -f nightly "$GITHUB_SHA"
+          git push -f origin refs/tags/nightly
+          gh release view nightly > /dev/null 2>&1 || gh release create nightly --prerelease --title "Nightly" --notes "Starting…"
+          gh release upload nightly out/* --clobber
+          gh release edit nightly --notes "The newest build of each app from main, replaced with every change. Last built from $GITHUB_SHA ($APPS). Expect rough edges; tagged releases are the stable builds."
