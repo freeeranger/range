@@ -123,16 +123,18 @@ fun RepMaxScreen(onBack: () -> Unit, initialWeight: String = "", initialReps: St
     }
 }
 
-/** One number to type, its label on the left and a raised grey field on the right. */
+/** One number to type, its label on the left and its field on the right. */
 @Composable
 private fun InputRow(label: String, value: String, onValueChange: (String) -> Unit, keyboardType: KeyboardType, imeAction: ImeAction) {
     val colors = MaterialTheme.colorScheme
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val border by animateColorAsState(if (focused) colors.primary else Color.Transparent, RangeMotion.fade(), label = "inputBorder")
+    // Flat once a number is in, lined up at the row's end like a value; a box only while empty or typed in.
+    val fill by animateColorAsState(if (focused || value.isEmpty()) colors.surfaceContainerHigh else colors.surfaceContainerHigh.copy(alpha = 0f), RangeMotion.fade(), label = "inputFill")
     val shape = MaterialTheme.shapes.small
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = RangeSpace.s4, end = RangeSpace.s3),
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = RangeSpace.s4, end = RangeSpace.s1),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -141,14 +143,14 @@ private fun InputRow(label: String, value: String, onValueChange: (String) -> Un
             onValueChange = onValueChange,
             modifier = Modifier.width(112.dp).height(40.dp).semantics { contentDescription = label },
             singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface, textAlign = TextAlign.Center, fontFeatureSettings = "tnum"),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface, textAlign = TextAlign.End, fontFeatureSettings = "tnum"),
             cursorBrush = SolidColor(colors.primary),
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
             interactionSource = interactions,
             decorationBox = { field ->
                 Box(
-                    Modifier.fillMaxSize().clip(shape).background(colors.surfaceContainerHigh).border(1.5.dp, border, shape),
-                    contentAlignment = Alignment.Center,
+                    Modifier.fillMaxSize().clip(shape).background(fill).border(1.5.dp, border, shape).padding(horizontal = RangeSpace.s3),
+                    contentAlignment = Alignment.CenterEnd,
                 ) { field() }
             },
         )
@@ -164,7 +166,7 @@ private fun RepRow(reps: Int, kg: Double, share: Double, typed: Boolean, weight:
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = 56.dp)
             .background(background)
             .padding(horizontal = RangeSpace.s4),
         verticalAlignment = Alignment.CenterVertically,

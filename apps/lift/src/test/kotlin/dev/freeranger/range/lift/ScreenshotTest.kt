@@ -30,6 +30,7 @@ import dev.freeranger.range.lift.data.records
 import dev.freeranger.range.lift.data.workoutLogs
 import dev.freeranger.range.lift.ui.exercise.ExerciseDetailScreen
 import dev.freeranger.range.lift.ui.exercise.ExerciseDetailState
+import dev.freeranger.range.lift.ui.exercise.ExerciseChoice
 import dev.freeranger.range.lift.ui.exercise.ExerciseEditScreen
 import dev.freeranger.range.lift.ui.exercise.ExercisePickerScreen
 import dev.freeranger.range.lift.ui.exercise.PickerState
@@ -351,6 +352,11 @@ class ScreenshotTest {
 
     @Test
     fun editExercise() = capture { ExerciseEditScreen(exercises.first { it.key == "pull_up" }, onSave = {}, onCancel = {}) }
+
+    @Test
+    fun editExerciseLoad() = capture {
+        ExerciseEditScreen(exercises.first { it.key == "pull_up" }, onSave = {}, onCancel = {}, initiallyChoosing = ExerciseChoice.Load)
+    }
 
     @Test
     @Config(qualifiers = "sv-rSE-$PHONE")

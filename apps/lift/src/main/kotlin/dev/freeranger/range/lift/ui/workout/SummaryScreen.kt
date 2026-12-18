@@ -18,6 +18,7 @@ import dev.freeranger.range.lift.ui.common.LiftTitle
 import dev.freeranger.range.lift.ui.common.LiftTopBar
 import dev.freeranger.range.lift.ui.common.liftCard
 import dev.freeranger.range.ui.components.RangeCard
+import dev.freeranger.range.ui.components.RangePropertyRow
 import dev.freeranger.range.ui.components.RangeCardDivider
 import dev.freeranger.range.ui.components.RangeCardMargin
 import dev.freeranger.range.ui.components.RangeMainButton
@@ -346,7 +347,7 @@ private fun RecordRow(record: Record, format: LiftFormat, modifier: Modifier = M
                 listOfNotNull(stringResource(record.metric.title), was).joinToString(", "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -357,8 +358,8 @@ private fun RecordRow(record: Record, format: LiftFormat, modifier: Modifier = M
 enum class TimeField { StartDate, StartTime, EndDate, EndTime }
 
 /**
- * When the workout started and ended, each day and time a button that opens a picker. Moving one
- * past the other takes the other along, keeping the workout's length.
+ * When the workout started and ended, each a row that asks for the day and then the time. Moving
+ * one past the other takes the other along, keeping the workout's length.
  */
 @Composable
 private fun Times(startedAt: Instant, finishedAt: Instant, today: LocalDate, format: LiftFormat, onTimes: (Instant, Instant) -> Unit) {
@@ -370,9 +371,9 @@ private fun Times(startedAt: Instant, finishedAt: Instant, today: LocalDate, for
     fun newEnd(at: ZonedDateTime) = at.toInstant().let { onTimes(if (it < startedAt) it - length else startedAt, it) }
 
     RangeCard(Modifier.padding(top = RangeSpace.s3)) {
-        TimeRow(RangeIcons.PlayArrow, stringResource(R.string.summary_started), format.day(startedAt, today), format.time(startedAt), { picking = TimeField.StartDate }, { picking = TimeField.StartTime })
+        RangePropertyRow(RangeIcons.PlayArrow, stringResource(R.string.summary_started), "${format.day(startedAt, today)} ${format.time(startedAt)}", onClick = { picking = TimeField.StartDate })
         RangeCardDivider(inset = 52.dp)
-        TimeRow(RangeIcons.CheckCircle, stringResource(R.string.summary_ended), format.day(finishedAt, today), format.time(finishedAt), { picking = TimeField.EndDate }, { picking = TimeField.EndTime })
+        RangePropertyRow(RangeIcons.CheckCircle, stringResource(R.string.summary_ended), "${format.day(finishedAt, today)} ${format.time(finishedAt)}", onClick = { picking = TimeField.EndDate })
     }
 
     val close = { picking = null }
@@ -386,8 +387,14 @@ private fun Times(startedAt: Instant, finishedAt: Instant, today: LocalDate, for
                 dismissText = stringResource(R.string.dialog_cancel),
                 onConfirm = { date ->
                     val moved = at.with(date)
-                    if (picking == TimeField.StartDate) newStart(moved) else newEnd(moved)
-                    close()
+                    // The day first, then the time on it.
+                    if (picking == TimeField.StartDate) {
+                        newStart(moved)
+                        picking = TimeField.StartTime
+                    } else {
+                        newEnd(moved)
+                        picking = TimeField.EndTime
+                    }
                 },
                 onDismiss = close,
                 last = today,
@@ -410,45 +417,5 @@ private fun Times(startedAt: Instant, finishedAt: Instant, today: LocalDate, for
             )
         }
         null -> Unit
-    }
-}
-
-/** When the workout started or ended: its day and time, each a field that opens a picker. */
-@Composable
-private fun TimeRow(icon: ImageVector, label: String, day: String, time: String, onDay: () -> Unit, onTime: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = RangeSpace.s4, end = RangeSpace.s2),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
-        Text(
-            label,
-            modifier = Modifier.weight(1f).padding(start = 14.dp),
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        TimeField(day, onDay)
-        TimeField(time, onTime)
-    }
-}
-
-/** A day or time in a raised grey field, opening its picker. */
-@Composable
-private fun TimeField(text: String, onClick: () -> Unit) {
-    AnimatedContent(text, transitionSpec = { RangeMotion.roll(up = true) { it / 3 } using SizeTransform(clip = false) }, label = "timeField") { shown ->
-        Text(
-            shown,
-            modifier = Modifier
-                .padding(horizontal = 2.dp)
-                .heightIn(min = 44.dp)
-                .padding(vertical = 4.dp)
-                .clip(MaterialTheme.shapes.small)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-            maxLines = 1,
-        )
     }
 }

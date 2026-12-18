@@ -1,6 +1,16 @@
 package dev.freeranger.range.lift.ui.exercise
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import dev.freeranger.range.ui.components.RangeCardDivider
+import dev.freeranger.range.ui.components.RangePropertyRow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -90,7 +100,10 @@ fun ExerciseEditRoute(id: Long?, target: PickTarget?, onSaved: () -> Unit, onCan
     )
 }
 
-/** What an exercise is called, what it trains, and how its sets are logged. */
+/**
+ * What an exercise is called, typed as the page's title, then one card of what it trains and how
+ * its sets are logged, each a row opening a menu.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ExerciseEditScreen(
@@ -98,6 +111,7 @@ fun ExerciseEditScreen(
     onSave: (Exercise) -> Unit,
     onCancel: () -> Unit,
     autoFocus: Boolean = exercise == null,
+    initiallyChoosing: ExerciseChoice? = null,
 ) {
     val format = rememberLiftFormat()
     val builtInName = exercise?.let(format::builtInName)
@@ -168,64 +182,52 @@ fun ExerciseEditScreen(
                 },
             )
 
-            RangeSectionHeader(stringResource(R.string.exercise_muscle))
-            FlowRow(
-                modifier = Modifier.padding(horizontal = RangeCardMargin),
-                horizontalArrangement = Arrangement.spacedBy(RangeSpace.s2),
-            ) {
-                Muscle.entries.forEach {
-                    FilterChip(
-                        selected = muscle == it,
-                        onClick = { muscle = it },
-                        label = { Text(format.muscle(it)) },
-                        shape = MaterialTheme.shapes.medium,
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = colors.surfaceContainer,
-                            selectedContainerColor = colors.primary,
-                            selectedLabelColor = colors.onPrimary,
-                        ),
-                        border = null,
-                    )
-                }
-            }
-
-            RangeSectionHeader(stringResource(R.string.exercise_measure))
-            RangeSegmentedControl(
-                options = Measure.entries.map { format.measure(it) },
-                selected = measure.ordinal,
-                onSelect = { measure = Measure.entries[it] },
-                modifier = Modifier.padding(horizontal = RangeCardMargin),
-            )
-
-            RangeSectionHeader(stringResource(R.string.exercise_load))
-            RangeSegmentedControl(
-                options = Load.entries.map { format.load(it) },
-                selected = load.ordinal,
-                onSelect = { load = Load.entries[it] },
-                modifier = Modifier.padding(horizontal = RangeCardMargin),
-            )
-            AnimatedVisibility(
-                load == Load.Bodyweight,
-                enter = expandVertically(RangeMotion.grow()) + fadeIn(),
-                exit = shrinkVertically(RangeMotion.grow()) + fadeOut(),
-            ) {
-                Hint(stringResource(R.string.load_bodyweight_hint))
-            }
-
-            RangeSectionHeader(stringResource(R.string.exercise_more))
-            RangeCard {
+            // Everything else about it is a property of it, each row showing its value and opening a menu to change it.
+            var choosing by rememberSaveable { mutableStateOf(initiallyChoosing) }
+            RangeCard(Modifier.padding(top = RangeSpace.s6)) {
+                Choice(
+                    icon = RangeIcons.Fire,
+                    label = stringResource(R.string.exercise_muscle),
+                    value = muscle?.let(format::muscle) ?: stringResource(R.string.exercise_choose),
+                    valueColor = if (muscle == null) colors.primary else colors.onSurfaceVariant,
+                    open = choosing == ExerciseChoice.Muscle,
+                    onOpen = { choosing = if (it) ExerciseChoice.Muscle else null },
+                    options = Muscle.entries.map { ChoiceOption(format.muscle(it), selected = it == muscle) { muscle = it } },
+                )
+                RangeCardDivider(inset = PropertyTextInset)
+                Choice(
+                    icon = RangeIcons.Timer,
+                    label = stringResource(R.string.exercise_measure),
+                    value = format.measure(measure),
+                    open = choosing == ExerciseChoice.Measure,
+                    onOpen = { choosing = if (it) ExerciseChoice.Measure else null },
+                    options = Measure.entries.map { ChoiceOption(format.measure(it), selected = it == measure) { measure = it } },
+                )
+                RangeCardDivider(inset = PropertyTextInset)
+                Choice(
+                    icon = RangeIcons.FitnessCenter,
+                    label = stringResource(R.string.exercise_load),
+                    value = format.load(load),
+                    open = choosing == ExerciseChoice.Load,
+                    onOpen = { choosing = if (it) ExerciseChoice.Load else null },
+                    options = Load.entries.map {
+                        // How a bodyweight set's sign works shows nowhere else, so its option says.
+                        val about = if (it == Load.Bodyweight) stringResource(R.string.load_bodyweight_hint) else null
+                        ChoiceOption(format.load(it), about = about, selected = it == load) { load = it }
+                    },
+                )
+                RangeCardDivider(inset = PropertyTextInset)
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
                         .toggleable(value = perSide, role = Role.Switch) { perSide = it }
-                        .padding(horizontal = RangeSpace.s4, vertical = RangeSpace.s3),
+                        .padding(start = RangeSpace.s4, end = RangeSpace.s4),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Column(Modifier.weight(1f).padding(end = RangeSpace.s3)) {
-                        Text(stringResource(R.string.exercise_each_side), style = MaterialTheme.typography.bodyLarge)
-                        Text(stringResource(R.string.exercise_each_side_hint), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                    }
+                    Icon(RangeIcons.SwapHoriz, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                    Text(stringResource(R.string.exercise_each_side), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                     Switch(checked = perSide, onCheckedChange = null)
                 }
             }
@@ -235,13 +237,50 @@ fun ExerciseEditScreen(
     if (autoFocus) LaunchedEffect(Unit) { focus.requestFocus() }
 }
 
-/** A line under a choice that says what the choice can't. */
+/** Where a property row's label starts, for the hairlines between rows. */
+private val PropertyTextInset = 52.dp
+
+/** The property of an exercise whose menu is open. */
+enum class ExerciseChoice { Muscle, Measure, Load }
+
+/** One option in a property's menu, with a line [about] it if it needs one. */
+private class ChoiceOption(val label: String, val about: String? = null, val selected: Boolean, val onPick: () -> Unit)
+
+/** A property row with its value, opening a menu of [options] at its value's end of the row. */
 @Composable
-private fun Hint(text: String) {
-    Text(
-        text,
-        modifier = Modifier.padding(horizontal = LiftTextInset).padding(top = RangeSpace.s2),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+private fun Choice(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    open: Boolean,
+    onOpen: (Boolean) -> Unit,
+    options: List<ChoiceOption>,
+    valueColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    Box(Modifier.fillMaxWidth()) {
+        RangePropertyRow(icon, label, value, onClick = { onOpen(true) }, valueColor = valueColor)
+        Box(Modifier.align(Alignment.BottomEnd)) {
+            DropdownMenu(expanded = open, onDismissRequest = { onOpen(false) }) {
+                options.forEach { option ->
+                    DropdownMenuItem(
+                        text = {
+                            Column(Modifier.widthIn(max = 240.dp).padding(vertical = if (option.about != null) RangeSpace.s2 else 0.dp)) {
+                                Text(option.label, style = MaterialTheme.typography.bodyLarge)
+                                option.about?.let {
+                                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        },
+                        trailingIcon = {
+                            if (option.selected) Icon(RangeIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        },
+                        onClick = {
+                            option.onPick()
+                            onOpen(false)
+                        },
+                    )
+                }
+            }
+        }
+    }
 }

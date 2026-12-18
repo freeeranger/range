@@ -164,11 +164,9 @@ class LiftFormat(context: Context) {
         }
     }
 
-    /** "01:05:09": how long a workout has been going, as a stopwatch shows it. */
-    fun stopwatch(from: Instant, to: Instant): String {
-        val seconds = Duration.between(from, to).seconds.coerceAtLeast(0)
-        return "%02d:%02d:%02d".format(locale, seconds / 3600, seconds / 60 % 60, seconds % 60)
-    }
+    /** "35:00" or "1:05:09": how long a workout has been going, as a stopwatch shows it, without hours until there are some. */
+    fun stopwatch(from: Instant, to: Instant): String =
+        seconds(Duration.between(from, to).seconds.coerceAtLeast(0).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
 
     /** "0:45", "1:30" or "1:02:00": a timed set. */
     fun seconds(seconds: Int): String = if (seconds >= 3600) {

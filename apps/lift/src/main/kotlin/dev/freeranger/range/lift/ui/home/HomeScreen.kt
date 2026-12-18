@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -173,20 +175,39 @@ fun HomeScreen(
                                 Icon(RangeIcons.CalendarMonth, contentDescription = stringResource(R.string.action_go_to_date))
                             }
                         }
-                        if (tab == HomeTab.Home) {
-                            IconButton(onClick = actions.openTools) {
-                                Icon(RangeIcons.Handyman, contentDescription = stringResource(R.string.tools_title))
-                            }
-                            IconButton(onClick = { actions.openTemplates(false) }) {
-                                Icon(RangeIcons.Bookmarks, contentDescription = stringResource(R.string.home_templates))
-                            }
-                        }
                         IconButton(onClick = actions.openSettings) {
                             Icon(RangeIcons.Settings, contentDescription = stringResource(R.string.settings_title))
                         }
+                        // Templates and tools are a page away, named in a menu rather than as a row of icons.
+                        if (tab == HomeTab.Home) {
+                            Box {
+                                var menu by remember { mutableStateOf(false) }
+                                IconButton(onClick = { menu = true }) {
+                                    Icon(RangeIcons.MoreHoriz, contentDescription = stringResource(R.string.action_more))
+                                }
+                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.home_templates)) },
+                                        leadingIcon = { Icon(RangeIcons.Bookmarks, contentDescription = null) },
+                                        onClick = {
+                                            menu = false
+                                            actions.openTemplates(false)
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.tools_title)) },
+                                        leadingIcon = { Icon(RangeIcons.Handyman, contentDescription = null) },
+                                        onClick = {
+                                            menu = false
+                                            actions.openTools()
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                     // Leaves room for the button over the end of the list.
-                    val contentPadding = PaddingValues(top = RangeSpace.s2, bottom = 104.dp)
+                    val contentPadding = PaddingValues(top = RangeSpace.s2, bottom = 112.dp)
                     AnimatedContent(tab, transitionSpec = { RangeMotion.swap() }, label = "homeTab") { shown ->
                         when (shown) {
                             HomeTab.Workouts -> Column {
@@ -242,7 +263,7 @@ fun HomeScreen(
                         }
                     }
                 }
-                Box(Modifier.align(Alignment.BottomCenter).padding(bottom = RangeSpace.s4)) {
+                Box(Modifier.align(Alignment.BottomCenter).padding(bottom = RangeSpace.s6)) {
                     AnimatedContent(tab == HomeTab.Exercises, transitionSpec = { RangeMotion.swap() }, label = "homeButton") { exercises ->
                         if (exercises) {
                             RangeFloatingButton(RangeIcons.Add, stringResource(R.string.exercise_new), onClick = actions.newExercise, expanded = fold.expanded)

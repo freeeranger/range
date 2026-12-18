@@ -173,7 +173,7 @@ internal fun AllLog(state: HomeState, today: LocalDate, format: LiftFormat, acti
                         .fillMaxWidth()
                         .background(MaterialTheme.colorScheme.background)
                         .padding(horizontal = LiftTextInset)
-                        .padding(top = RangeSpace.s4, bottom = RangeSpace.s2)
+                        .padding(top = RangeSpace.s6, bottom = RangeSpace.s2)
                         .semantics(mergeDescendants = true) { heading() },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -185,7 +185,7 @@ internal fun AllLog(state: HomeState, today: LocalDate, format: LiftFormat, acti
                     )
                     Text(
                         pluralStringResource(R.plurals.exercise_workouts, logs.size, logs.size),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -234,7 +234,7 @@ private fun WorkoutCard(log: WorkoutLog, format: LiftFormat, onClick: () -> Unit
     val colors = MaterialTheme.colorScheme
     Column(modifier.liftCard().clickable(onClick = onClick)) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = RangeSpace.s4, end = RangeSpace.s3, top = RangeSpace.s3, bottom = RangeSpace.s3),
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = RangeSpace.s4, vertical = RangeSpace.s3),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -252,31 +252,30 @@ private fun WorkoutCard(log: WorkoutLog, format: LiftFormat, onClick: () -> Unit
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Icon(RangeIcons.ChevronRight, contentDescription = null, tint = colors.outline, modifier = Modifier.size(18.dp))
         }
         if (log.exercises.isNotEmpty()) {
             RangeCardDivider(inset = RangeSpace.s4)
             Column(
                 Modifier.padding(horizontal = RangeSpace.s4, vertical = RangeSpace.s3),
-                verticalArrangement = Arrangement.spacedBy(RangeSpace.s1 + 2.dp),
+                verticalArrangement = Arrangement.spacedBy(RangeSpace.s2),
             ) {
                 log.exercises.forEach { logged ->
                     Row(horizontalArrangement = Arrangement.spacedBy(RangeSpace.s3)) {
                         Text(
                             logged.sets.count { it.done }.toString(),
                             modifier = Modifier.width(20.dp),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
                             color = colors.onSurfaceVariant,
                         )
                         Text(
                             format.name(logged.exercise),
                             modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         logged.best?.let {
-                            Text(format.set(it, logged.exercise), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = colors.onSurfaceVariant)
+                            Text(format.set(it, logged.exercise), style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"), color = colors.onSurfaceVariant)
                         }
                     }
                 }
@@ -294,13 +293,13 @@ private fun WorkoutRow(log: WorkoutLog, format: LiftFormat, onClick: () -> Unit,
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .heightIn(min = 72.dp)
             .clickable(onClick = onClick)
             .padding(start = RangeSpace.s2, end = RangeSpace.s4, top = RangeSpace.s2, bottom = RangeSpace.s2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(format.weekdayShort(date), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
+            Text(format.weekdayShort(date), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1)
             Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
         }
         Column(Modifier.weight(1f).padding(start = RangeSpace.s2, end = RangeSpace.s3)) {
@@ -317,8 +316,9 @@ private fun WorkoutRow(log: WorkoutLog, format: LiftFormat, onClick: () -> Unit,
         }
         Text(
             format.duration(workout.startedAt, workout.finishedAt ?: workout.startedAt),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             color = colors.onSurfaceVariant,
+            maxLines = 1,
         )
     }
 }

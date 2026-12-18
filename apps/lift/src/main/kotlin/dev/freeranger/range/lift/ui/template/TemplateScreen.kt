@@ -250,7 +250,8 @@ fun TemplateScreen(
         val title: @Composable () -> Unit = {
             LiftTitle(
                 template.name,
-                summary(workoutTemplate, state.lastDone, today, format).takeIf { it.isNotEmpty() },
+                // Its exercises and sets are listed below; when it was last done is the one thing they don't say.
+                state.lastDone?.let { stringResource(R.string.template_last, format.day(it, today)) },
                 large = false,
                 modifier = Modifier.padding(bottom = RangeSpace.s4),
             )
@@ -313,25 +314,26 @@ private fun Overview(
                     .fillMaxWidth()
                     .heightIn(min = 64.dp)
                     .clickable { onOpenExercise(planned.exercise.id) }
-                    .padding(end = RangeSpace.s3, top = RangeSpace.s2, bottom = RangeSpace.s2),
+                    .padding(end = RangeSpace.s4, top = RangeSpace.s2, bottom = RangeSpace.s2),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     "${index + 1}",
                     modifier = Modifier.width(ROW_TEXT_INSET),
-                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
                     color = colors.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                Column(Modifier.weight(1f).padding(end = RangeSpace.s3)) {
-                    Text(format.name(planned.exercise), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f)) {
+                    Text(format.name(planned.exercise), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         listOfNotNull(format.sets(planned.sets), best).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Icon(RangeIcons.ChevronRight, contentDescription = null, tint = colors.outline, modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -416,7 +418,7 @@ private fun PlannedRow(
                 .clickable { actions.openExercise(planned.exercise.id) }
                 .padding(vertical = RangeSpace.s3),
             style = MaterialTheme.typography.bodyLarge,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         RangeStepper(

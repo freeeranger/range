@@ -1,6 +1,7 @@
 package dev.freeranger.range.lift.ui.template
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -76,7 +77,6 @@ fun TemplatesScreen(
     autoFocus: Boolean = true,
 ) {
     val format = rememberLiftFormat()
-    val today = now.atZone(format.zone).toLocalDate()
     var creating by rememberSaveable { mutableStateOf(initiallyCreating) }
     val fold = rememberFoldOnScroll()
     Scaffold(
@@ -105,8 +105,6 @@ fun TemplatesScreen(
             itemsIndexed(state.templates, key = { _, it -> it.template.id }) { index, template ->
                 TemplateRow(
                     template,
-                    state.lastDone[template.template.id],
-                    today,
                     format,
                     onClick = { onOpen(template.template.id) },
                     modifier = animated().rangeCardItem(index, state.templates.size, RangeSpace.s4),
@@ -126,41 +124,26 @@ fun TemplatesScreen(
     }
 }
 
-/** A template on a row of the card: its name, what's in it, and how many sets and when it was last done. */
+/** A template on a row of the card: its name and what's in it. */
 @Composable
-private fun TemplateRow(template: WorkoutTemplate, lastDone: Instant?, today: LocalDate, format: LiftFormat, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Row(
+private fun TemplateRow(template: WorkoutTemplate, format: LiftFormat, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .heightIn(min = if (template.exercises.isNotEmpty()) 64.dp else 56.dp)
             .clickable(onClick = onClick)
-            .padding(start = RangeSpace.s4, end = RangeSpace.s3, top = RangeSpace.s3, bottom = RangeSpace.s3),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = RangeSpace.s4, vertical = RangeSpace.s2),
+        verticalArrangement = Arrangement.Center,
     ) {
-        Column(Modifier.weight(1f).padding(end = RangeSpace.s3)) {
-            Text(template.template.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (template.exercises.isNotEmpty()) {
-                Text(
-                    template.exercises.joinToString(", ") { format.name(it.exercise) },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            summary(template, lastDone, today, format).takeIf { it.isNotEmpty() }?.let {
-                Text(it, modifier = Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            }
+        Text(template.template.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (template.exercises.isNotEmpty()) {
+            Text(
+                template.exercises.joinToString(", ") { format.name(it.exercise) },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Icon(RangeIcons.ChevronRight, contentDescription = null, tint = colors.outline, modifier = Modifier.size(18.dp))
     }
 }
-
-/** "9 sets · Last done Yesterday"; empty for a template with nothing in it yet. */
-@Composable
-internal fun summary(template: WorkoutTemplate, lastDone: Instant?, today: LocalDate, format: LiftFormat): String =
-    listOfNotNull(
-        format.sets(template.sets).takeIf { template.sets > 0 },
-        lastDone?.let { stringResource(R.string.template_last, format.day(it, today)) },
-    ).joinToString(" · ")

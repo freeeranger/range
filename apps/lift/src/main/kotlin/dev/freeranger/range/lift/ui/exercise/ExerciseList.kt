@@ -177,8 +177,8 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
 }
 
 /**
- * One exercise in a card: its name and what it is, then a chevron to its page, or, when
- * [picking], a ring that fills with the [order] it'll be added in.
+ * One exercise in a card: its name and what it is, opening its page, or, when [picking], with a
+ * ring that fills with the [order] it'll be added in.
  */
 @Composable
 private fun ExerciseRow(name: String, supporting: String?, picking: Boolean, order: Int?, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -186,21 +186,20 @@ private fun ExerciseRow(name: String, supporting: String?, picking: Boolean, ord
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = if (supporting != null) 64.dp else 56.dp)
             .clickable(role = if (picking) Role.Checkbox else Role.Button, onClick = onClick)
-            .padding(start = RangeSpace.s4, end = RangeSpace.s3, top = RangeSpace.s2, bottom = RangeSpace.s2),
+            .padding(horizontal = RangeSpace.s4, vertical = RangeSpace.s2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f).padding(end = RangeSpace.s3)) {
-            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (supporting != null) {
                 Text(supporting, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        // A row opens its exercise's page as any list row does, without a chevron to say so.
         if (picking) {
-            SelectedNumber(order?.plus(1))
-        } else {
-            Icon(RangeIcons.ChevronRight, contentDescription = null, tint = colors.outline, modifier = Modifier.size(18.dp))
+            Box(Modifier.padding(start = RangeSpace.s3)) { SelectedNumber(order?.plus(1)) }
         }
     }
 }

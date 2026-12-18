@@ -55,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -264,26 +265,22 @@ fun ExerciseDetailScreen(
     }
 }
 
-/** One workout's sets of the exercise: the day, then a line per set. */
+/** One workout's sets of the exercise: the day, and its sets in order on the line under it. */
 @Composable
 private fun SessionRow(session: Session, exercise: Exercise?, today: LocalDate, format: LiftFormat, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Column(modifier.fillMaxWidth().padding(horizontal = RangeSpace.s4, vertical = RangeSpace.s3)) {
-        Text(format.day(session.workout.startedAt, today), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = RangeSpace.s1))
-        session.sets.forEachIndexed { index, set ->
-            Row {
-                Text(
-                    "${index + 1}",
-                    modifier = Modifier.width(28.dp),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                    color = colors.onSurfaceVariant,
-                )
-                Text(
-                    exercise?.let { format.set(set, it) }.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                    color = colors.onSurfaceVariant,
-                )
-            }
+    Column(
+        modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = RangeSpace.s4, vertical = RangeSpace.s2),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(format.day(session.workout.startedAt, today), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (exercise != null && session.sets.isNotEmpty()) {
+            Text(
+                session.sets.joinToString(", ") { format.set(it, exercise) },
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -312,14 +309,7 @@ private fun ProgressCard(progression: Progression, today: LocalDate, format: Lif
                 modifier = Modifier.padding(horizontal = RangeCardMargin).padding(bottom = RangeSpace.s2),
             )
         }
-        Column(Modifier.liftCard().padding(RangeSpace.s4), verticalArrangement = Arrangement.spacedBy(RangeSpace.s3)) {
-            if (metric == ProgressMetric.OneRepMax) {
-                Text(
-                    stringResource(R.string.progress_one_rep_max_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        Column(Modifier.liftCard().padding(RangeSpace.s4)) {
             // A new range's line takes the place of the old one rather than jumping to it.
             AnimatedContent(shownRange, transitionSpec = { RangeMotion.swap() }, label = "chartRange") { shown ->
                 val points = progression.within(shown, today, format)

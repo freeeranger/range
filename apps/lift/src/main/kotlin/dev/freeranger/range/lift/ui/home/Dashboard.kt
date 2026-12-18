@@ -88,11 +88,11 @@ private fun MuscleSetsCard(sets: Map<Muscle, Int>, format: LiftFormat, modifier:
             sets.forEach { (muscle, count) ->
                 val name = format.muscle(muscle)
                 Row(
-                    Modifier.height(32.dp).clearAndSetSemantics { contentDescription = "$name, $count" },
+                    Modifier.height(36.dp).clearAndSetSemantics { contentDescription = "$name, $count" },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(RangeSpace.s3),
                 ) {
-                    Text(name, Modifier.width(96.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(name, Modifier.width(104.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     // Each bar grows to its share as the week's sets come in.
                     val fill by animateFloatAsState(count.toFloat() / most, RangeMotion.grow(), label = "muscleBar")
                     Box(
@@ -107,7 +107,7 @@ private fun MuscleSetsCard(sets: Map<Muscle, Int>, format: LiftFormat, modifier:
                     AnimatedContent(count, Modifier.width(24.dp), transitionSpec = { rollBy() }, contentAlignment = Alignment.CenterEnd, label = "muscleCount") { shown ->
                         Text(
                             shown.toString(),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
                             color = if (shown == 0) colors.onSurfaceVariant else colors.onSurface,
                             textAlign = TextAlign.End,
                             modifier = Modifier.fillMaxWidth(),
@@ -130,7 +130,7 @@ private fun FrequencyCard(weeks: List<WeekCount>, format: LiftFormat, modifier: 
             average?.let {
                 Text(
                     stringResource(R.string.home_frequency_average, format.average(it)),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

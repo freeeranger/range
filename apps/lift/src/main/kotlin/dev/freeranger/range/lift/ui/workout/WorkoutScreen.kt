@@ -138,7 +138,6 @@ import dev.freeranger.range.lift.ui.common.rememberLiftFormat
 import dev.freeranger.range.lift.ui.common.rememberNotificationPermissionRequest
 import dev.freeranger.range.lift.ui.common.rememberNow
 import dev.freeranger.range.lift.ui.common.title
-import dev.freeranger.range.ui.components.RangeDragHandle
 import dev.freeranger.range.ui.components.RangeNumberCheck
 import dev.freeranger.range.ui.icons.RangeIcons
 import dev.freeranger.range.ui.theme.RangeSpace
@@ -230,8 +229,8 @@ data class WorkoutActions(
 enum class WorkoutDialog { Rename, Delete, SaveTemplate, Notes, DropUnticked }
 
 /**
- * A workout. In progress, it's where sets are logged: a card per exercise, dragged by its handle
- * into any order, each set with last time's numbers as placeholders and its number to tap once
+ * A workout. In progress, it's where sets are logged: a card per exercise, held by its name and
+ * dragged into any order, each set with last time's numbers as placeholders and its number to tap once
  * it's done, which restarts the rest stopwatch. Finishing needs every set ticked off. Finished, it's a
  * read-only summary with its notes, which can be opened again for editing to fix a mistake. Sets
  * that beat a record get a trophy. Deleted sets and removed exercises can be put back.
@@ -404,9 +403,10 @@ fun WorkoutScreen(
         val recordSets = state.records.map { it.set.id }.toSet()
         val title: @Composable () -> Unit = {
             WorkoutTitle(
-                name = format.name(workout),
+                name = workoutTitle(log, format),
                 // The stopwatch ticks every second, so it changes in place rather than rolling.
                 line = if (workout.isFinished) format.day(workout.startedAt, today) else format.stopwatch(workout.startedAt, now),
+                running = !workout.isFinished,
                 onRename = { dialog = WorkoutDialog.Rename },
             )
         }
@@ -489,10 +489,24 @@ private val SetColumn = 48.dp
 /** Where a set row's fields start, for the hairlines between rows. */
 private val SetRowInset = RangeSpace.s1 + SetColumn + RangeSpace.s3
 
-/** The workout's name, tapped to rename it, and the [line] under it: the stopwatch, or the day it was done. */
+/**
+ * What the workout's page is called: its own name or its template's, else what it works, from its
+ * exercises' muscles ("Chest · Back · Core"), and only "Workout" while it has none.
+ */
+private fun workoutTitle(log: WorkoutLog, format: LiftFormat): String {
+    if (log.workout.name.isNotBlank()) return log.workout.name
+    val muscles = log.exercises.map { it.exercise.muscle }.distinct()
+    return if (muscles.isEmpty()) format.name(log.workout) else muscles.take(3).joinToString(" · ") { format.muscle(it) }
+}
+
+/**
+ * The workout's name, tapped to rename it, and the [line] under it: the stopwatch while it's
+ * [running], large enough to read at a glance, or the day it was done.
+ */
 @Composable
-private fun WorkoutTitle(name: String, line: String, onRename: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(bottom = RangeSpace.s4)) {
+private fun WorkoutTitle(name: String, line: String, running: Boolean, onRename: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(top = RangeSpace.s2, bottom = RangeSpace.s4)) {
         Text(
             name,
             modifier = Modifier
@@ -505,12 +519,26 @@ private fun WorkoutTitle(name: String, line: String, onRename: () -> Unit) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(
-            line,
-            modifier = Modifier.padding(horizontal = LiftTextInset),
-            style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (running) {
+            Row(
+                Modifier.padding(horizontal = LiftTextInset).padding(top = RangeSpace.s1),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(RangeIcons.Timer, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                Text(
+                    line,
+                    modifier = Modifier.padding(start = RangeSpace.s2),
+                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                )
+            }
+        } else {
+            Text(
+                line,
+                modifier = Modifier.padding(horizontal = LiftTextInset).padding(top = 2.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -550,12 +578,13 @@ private fun WorkoutInProgress(
         items(order.mapNotNull(byEntry::get), key = { it.entry.id }) { logged ->
             ReorderableItem(reorderState, key = logged.entry.id) { dragging ->
                 val elevation by animateDpAsState(if (dragging) 8.dp else 0.dp, label = "cardElevation")
-                val handle = Modifier.draggableHandle(
+                // Held down, an exercise's name picks its card up to move it: no handles in the way the rest of the time.
+                val handle = Modifier.longPressDraggableHandle(
                     onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
                     onDragStopped = { actions.reorder(order) },
                 )
                 ExerciseCard(elevation) {
-                    ExerciseHeader(logged, format, actions) { RangeDragHandle(handle) }
+                    ExerciseHeader(logged, format, actions, logging = true, handle = handle)
                     ColumnHeaders(logged.exercise, format)
                     val shown = placeholders(logged.sets, previous[logged.entry.id].orEmpty())
                     logged.sets.forEachIndexed { index, set ->
@@ -616,7 +645,7 @@ private fun FinishedWorkout(
                 Column(Modifier.padding(vertical = RangeSpace.s2)) {
                     logged.sets.forEachIndexed { index, set ->
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(horizontal = RangeSpace.s4),
+                            Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = RangeSpace.s4),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -650,42 +679,37 @@ private fun ExerciseCard(elevation: Dp, modifier: Modifier = Modifier, content: 
     }
 }
 
-/** The exercise's name, opening its page, with a drag [handle] and a menu while the workout is in progress. */
+/**
+ * The exercise's name, opening its page. While the workout is being [logging], it has a menu, and
+ * holding the name down picks the card up by [handle] to move it.
+ */
 @Composable
-private fun ExerciseHeader(logged: LoggedExercise, format: LiftFormat, actions: WorkoutActions, handle: (@Composable () -> Unit)? = null) {
+private fun ExerciseHeader(logged: LoggedExercise, format: LiftFormat, actions: WorkoutActions, logging: Boolean = false, handle: Modifier = Modifier) {
     var menu by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(56.dp)
-            .padding(start = if (handle != null) RangeSpace.s1 else 0.dp, end = RangeSpace.s1),
+            .padding(end = RangeSpace.s1),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        handle?.invoke()
-        Row(
+        Box(
             Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .clip(MaterialTheme.shapes.small)
+                .then(handle)
                 .clickable { actions.openExercise(logged.exercise.id) }
-                .padding(start = if (handle != null) 0.dp else RangeSpace.s4),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(start = RangeSpace.s4, end = RangeSpace.s2),
+            contentAlignment = Alignment.CenterStart,
         ) {
             Text(
                 format.name(logged.exercise),
-                modifier = Modifier.weight(1f, fill = false),
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Icon(
-                RangeIcons.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.padding(start = RangeSpace.s1).size(16.dp),
-            )
         }
-        if (handle != null) {
+        if (logging) {
             Box {
                 IconButton(onClick = { menu = true }) {
                     Icon(RangeIcons.MoreHoriz, contentDescription = stringResource(R.string.action_more))
@@ -886,7 +910,10 @@ private fun SetRow(
     }
 }
 
-/** A field for a number in a set row: a raised grey inside the card, outlined in the accent while typing, showing [placeholder] while empty. */
+/**
+ * A field for a number in a set row: plain text once filled in, a raised grey showing [placeholder]
+ * while empty, outlined in the accent while typing.
+ */
 @Composable
 private fun NumberField(
     value: String,
@@ -902,6 +929,9 @@ private fun NumberField(
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val border by animateColorAsState(if (focused) colors.primary else Color.Transparent, RangeMotion.fade(), label = "fieldBorder")
+    // Flat once a number is in, like text in its column; a box only while it's empty or being typed in.
+    val boxed = focused || value.isEmpty()
+    val fill by animateColorAsState(if (boxed) colors.surfaceContainerHigh else colors.surfaceContainerHigh.copy(alpha = 0f), RangeMotion.fade(), label = "fieldFill")
     val shape = MaterialTheme.shapes.small
     val textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface, textAlign = TextAlign.Center, fontFeatureSettings = "tnum")
     SignedKeyboard(signed) {
@@ -922,7 +952,7 @@ private fun NumberField(
                     Modifier
                         .fillMaxSize()
                         .clip(shape)
-                        .background(colors.surfaceContainerHigh)
+                        .background(fill)
                         .border(1.5.dp, border, shape)
                         .padding(horizontal = RangeSpace.s1),
                     contentAlignment = Alignment.Center,
