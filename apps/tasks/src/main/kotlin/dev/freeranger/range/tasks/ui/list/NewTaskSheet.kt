@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.Button
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -42,12 +44,15 @@ import dev.freeranger.range.tasks.data.Schedule
 import dev.freeranger.range.tasks.ui.common.rememberNotificationPermissionRequest
 import dev.freeranger.range.tasks.ui.common.rememberTaskFormat
 import dev.freeranger.range.tasks.ui.schedule.ScheduleSheet
+import dev.freeranger.range.ui.components.RangeCardDivider
+import dev.freeranger.range.ui.components.RangeMainButton
+import dev.freeranger.range.ui.components.RangePropertyRow
 import dev.freeranger.range.ui.icons.RangeIcons
 import dev.freeranger.range.ui.theme.RangeSpace
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-/** The quick-add sheet behind the + button: a title, optional details, an optional schedule. */
+/** The quick-add sheet behind the + button: a title, optional details, a day picked with one tap, and times and repeat if wanted. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewTaskSheet(
@@ -74,15 +79,28 @@ fun NewTaskSheet(
             scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
         }
     }
-    // Borderless fields, as in Google Tasks' quick-add sheet.
+    val tomorrow = today.plusDays(1)
+    // A day chip keeps the times and repeat already picked, moving the repeat to start that day.
+    val onDay = { date: LocalDate? ->
+        schedule = date?.let { day -> schedule?.let { it.copy(date = day, repeat = it.repeat?.copy(anchor = day)) } ?: Schedule(day) }
+    }
+    // Borderless fields: the sheet is the field.
     val bare = TextFieldDefaults.colors(
         focusedContainerColor = Color.Transparent,
         unfocusedContainerColor = Color.Transparent,
         focusedIndicatorColor = Color.Transparent,
         unfocusedIndicatorColor = Color.Transparent,
     )
+    val chipColors = FilterChipDefaults.filterChipColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    )
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -94,8 +112,8 @@ fun NewTaskSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focus),
-                placeholder = { Text(stringResource(R.string.new_task_title)) },
-                textStyle = MaterialTheme.typography.titleLarge,
+                placeholder = { Text(stringResource(R.string.new_task_title), style = MaterialTheme.typography.headlineSmall) },
+                textStyle = MaterialTheme.typography.headlineSmall,
                 lineLimits = TextFieldLineLimits.SingleLine,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 onKeyboardAction = { save() },
@@ -105,43 +123,60 @@ fun NewTaskSheet(
                 state = details,
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text(stringResource(R.string.new_task_details)) },
-                textStyle = MaterialTheme.typography.bodyMedium,
+                textStyle = MaterialTheme.typography.bodyLarge,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 colors = bare,
             )
+            val date = schedule?.date
             Row(
-                modifier = Modifier
+                Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = RangeSpace.s3),
-                verticalAlignment = Alignment.CenterVertically,
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = RangeSpace.s3)
+                    .padding(top = RangeSpace.s2),
                 horizontalArrangement = Arrangement.spacedBy(RangeSpace.s2),
             ) {
-                val current = schedule
-                if (current == null) {
-                    IconButton(onClick = { editingSchedule = true }) {
-                        Icon(RangeIcons.CalendarToday, contentDescription = stringResource(R.string.schedule_add))
-                    }
-                } else {
-                    InputChip(
-                        selected = true,
+                FilterChip(date == today, onClick = { onDay(today) }, label = { Text(stringResource(R.string.date_today)) }, colors = chipColors, border = null)
+                FilterChip(date == tomorrow, onClick = { onDay(tomorrow) }, label = { Text(stringResource(R.string.date_tomorrow)) }, colors = chipColors, border = null)
+                val other = date != null && date != today && date != tomorrow
+                FilterChip(
+                    other,
+                    onClick = { editingSchedule = true },
+                    label = { Text(if (other) format.day(date, today) else stringResource(R.string.new_task_pick_day)) },
+                    leadingIcon = { Icon(RangeIcons.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    colors = chipColors,
+                    border = null,
+                )
+                FilterChip(date == null, onClick = { onDay(null) }, label = { Text(stringResource(R.string.section_anytime)) }, colors = chipColors, border = null)
+            }
+            Surface(
+                Modifier.fillMaxWidth().padding(horizontal = RangeSpace.s3).padding(top = RangeSpace.s4),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Column {
+                    val current = schedule
+                    RangePropertyRow(
+                        RangeIcons.Schedule,
+                        stringResource(R.string.property_time),
+                        current?.times?.takeIf { it.isNotEmpty() }?.joinToString(", ", transform = format::time) ?: stringResource(R.string.property_none),
                         onClick = { editingSchedule = true },
-                        label = { Text(format.schedule(current, today), maxLines = 1) },
-                        leadingIcon = {
-                            Icon(if (current.repeat != null) RangeIcons.Repeat else RangeIcons.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp))
-                        },
-                        trailingIcon = {
-                            IconButton(onClick = { schedule = null }, modifier = Modifier.size(24.dp)) {
-                                Icon(RangeIcons.Close, contentDescription = stringResource(R.string.schedule_remove), modifier = Modifier.size(18.dp))
-                            }
-                        },
-                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    RangeCardDivider(inset = 52.dp)
+                    RangePropertyRow(
+                        RangeIcons.Repeat,
+                        stringResource(R.string.schedule_repeat),
+                        current?.repeat?.let { format.repeat(it, today) } ?: stringResource(R.string.property_never),
+                        onClick = { editingSchedule = true },
                     )
                 }
-                Spacer(Modifier.weight(1f))
-                Button(onClick = save, enabled = title.text.isNotBlank()) {
-                    Text(stringResource(R.string.new_task_save))
-                }
             }
+            RangeMainButton(
+                stringResource(R.string.new_task_add),
+                onClick = save,
+                enabled = title.text.isNotBlank(),
+                modifier = Modifier.padding(horizontal = RangeSpace.s3).padding(top = RangeSpace.s4),
+            )
         }
     }
 

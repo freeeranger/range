@@ -1,50 +1,58 @@
 package dev.freeranger.range.tasks.ui.detail
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -63,8 +71,16 @@ import dev.freeranger.range.tasks.ui.common.rememberNotificationPermissionReques
 import dev.freeranger.range.tasks.ui.common.rememberNow
 import dev.freeranger.range.tasks.ui.common.rememberTaskFormat
 import dev.freeranger.range.tasks.ui.schedule.ScheduleSheet
+import dev.freeranger.range.ui.components.RangeCard
+import dev.freeranger.range.ui.components.RangeCardDivider
+import dev.freeranger.range.ui.components.RangeCardMargin
+import dev.freeranger.range.ui.components.RangeMainButton
+import dev.freeranger.range.ui.components.RangePropertyRow
 import dev.freeranger.range.ui.icons.RangeIcons
 import dev.freeranger.range.ui.theme.RangeSpace
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -81,7 +97,8 @@ fun TaskDetailRoute(id: Long, onBack: () -> Unit, onDelete: () -> Unit, onOpenHi
         history = history,
         actions = TaskDetailActions(
             back = onBack,
-            save = viewModel::save,
+            editText = viewModel::editText,
+            setSchedule = viewModel::setSchedule,
             check = { viewModel.check(onDayDone = onBack) },
             uncheck = viewModel::uncheck,
             reopen = viewModel::reopen,
@@ -95,8 +112,9 @@ fun TaskDetailRoute(id: Long, onBack: () -> Unit, onDelete: () -> Unit, onOpenHi
 /** Everything the task page can ask for. */
 data class TaskDetailActions(
     val back: () -> Unit = {},
+    val editText: (title: String, details: String) -> Unit = { _, _ -> },
     /** [endNow] ends a repeat whose new end is already behind it, rather than after the day it's on. */
-    val save: (title: String, details: String, schedule: Schedule?, scheduleChanged: Boolean, endNow: Boolean) -> Unit = { _, _, _, _, _ -> },
+    val setSchedule: (schedule: Schedule?, endNow: Boolean) -> Unit = { _, _ -> },
     val check: () -> Unit = {},
     val uncheck: () -> Unit = {},
     val reopen: () -> Unit = {},
@@ -106,9 +124,12 @@ data class TaskDetailActions(
 )
 
 /**
- * Shows a task, with a row opening a repeating task's history once its [history] of finished and
- * part-done days has something to show; the Edit button swaps in the editor until Save or Cancel.
+ * A task's page, laid out like an inspector: the title and details are edited where they are,
+ * saved shortly after typing stops and when leaving, and each property row opens the schedule
+ * sheet. There is no separate edit mode. A repeating task gets a row opening its history once its
+ * [history] of finished and part-done days has something to show. Mark done sits at the bottom.
  */
+@OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
 @Composable
 fun TaskDetailScreen(
     task: Task,
@@ -116,195 +137,89 @@ fun TaskDetailScreen(
     actions: TaskDetailActions,
     modifier: Modifier = Modifier,
     history: List<Completion> = emptyList(),
-    initiallyEditing: Boolean = false,
-) {
-    var editing by rememberSaveable { mutableStateOf(initiallyEditing) }
-    Crossfade(targetState = editing, modifier = modifier, label = "editing") { isEditing ->
-        if (isEditing) {
-            TaskEditor(
-                task = task,
-                now = now,
-                onCancel = { editing = false },
-                onSave = { title, details, schedule, changed, endNow ->
-                    actions.save(title, details, schedule, changed, endNow)
-                    editing = false
-                },
-            )
-        } else {
-            TaskView(task, now, actions, history, onEdit = { editing = true })
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TaskView(
-    task: Task,
-    now: LocalDateTime,
-    actions: TaskDetailActions,
-    history: List<Completion>,
-    onEdit: () -> Unit,
 ) {
     val format = rememberTaskFormat()
     val today = now.toLocalDate()
     val done = task.isDone(today)
     val canCheck = task.canCheck(today)
     val colors = MaterialTheme.colorScheme
+    val title = rememberTextFieldState(task.title)
+    val details = rememberTextFieldState(task.details)
+    var editingSchedule by rememberSaveable { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    // A schedule whose end is already behind the task, while asking what to do about it.
+    var pastEnd by remember { mutableStateOf<Schedule?>(null) }
+    val requestNotifications = rememberNotificationPermissionRequest()
+    val focus = LocalFocusManager.current
+
+    // Typing saves once it pauses, and whatever is left when the page goes. A blank title isn't saved.
+    val currentTask by rememberUpdatedState(task)
+    val currentActions by rememberUpdatedState(actions)
+    val saveText = {
+        val newTitle = title.text.toString().trim()
+        val newDetails = details.text.toString()
+        if (newTitle.isNotEmpty() && (newTitle != currentTask.title || newDetails != currentTask.details)) {
+            currentActions.editText(newTitle, newDetails)
+        }
+    }
+    LaunchedEffect(title, details) {
+        snapshotFlow { title.text.toString() to details.text.toString() }.drop(1).debounce(600).collect { saveText() }
+    }
+    DisposableEffect(Unit) { onDispose { saveText() } }
 
     Scaffold(
+        modifier = modifier,
+        containerColor = colors.background,
         topBar = {
             TopAppBar(
                 title = {},
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background),
                 navigationIcon = {
                     IconButton(onClick = actions.back) { Icon(RangeIcons.ArrowBack, contentDescription = stringResource(R.string.action_back)) }
                 },
                 actions = {
-                    IconButton(onClick = onEdit) { Icon(RangeIcons.Edit, contentDescription = stringResource(R.string.detail_edit)) }
-                    IconButton(onClick = actions.delete) {
-                        Icon(RangeIcons.Delete, contentDescription = stringResource(R.string.detail_delete))
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(RangeIcons.MoreHoriz, contentDescription = stringResource(R.string.action_more))
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.detail_delete)) },
+                                leadingIcon = { Icon(RangeIcons.Delete, contentDescription = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    actions.delete()
+                                },
+                            )
+                        }
                     }
                 },
             )
         },
         bottomBar = {
-            Row(
-                modifier = Modifier
+            Column(
+                Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(RangeSpace.s4),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(RangeSpace.s4),
+                    .padding(horizontal = RangeCardMargin, vertical = RangeSpace.s4),
+                verticalArrangement = Arrangement.spacedBy(RangeSpace.s2),
             ) {
                 val lockedUntil = task.dueDate?.takeIf { !done && !canCheck }
                 if (lockedUntil != null) {
                     Text(
                         stringResource(R.string.detail_locked, format.day(lockedUntil, today)),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
                     )
-                } else {
-                    Spacer(Modifier.weight(1f))
                 }
                 if (done) {
-                    OutlinedButton(onClick = actions.reopen) { Text(stringResource(R.string.detail_mark_not_done)) }
+                    RangeMainButton(stringResource(R.string.detail_mark_not_done), onClick = actions.reopen, outlined = true)
                 } else {
-                    Button(onClick = actions.check, enabled = canCheck, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
-                        Icon(RangeIcons.Check, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                        Text(stringResource(R.string.detail_mark_done))
-                    }
+                    RangeMainButton(stringResource(R.string.detail_mark_done), onClick = actions.check, icon = RangeIcons.Check, enabled = canCheck)
                 }
             }
-        },
-    ) { padding ->
-        Column(
-            Modifier
-                .padding(padding)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            Text(
-                task.title,
-                modifier = Modifier.padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s2),
-                style = MaterialTheme.typography.headlineMedium,
-                color = if (done) colors.onSurfaceVariant else colors.onSurface,
-                textDecoration = if (done) TextDecoration.LineThrough else null,
-            )
-            if (task.details.isNotBlank()) {
-                Text(
-                    task.details,
-                    modifier = Modifier.padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s2),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = colors.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.size(RangeSpace.s4))
-            ListItem(
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                leadingContent = { Icon(RangeIcons.CalendarToday, contentDescription = null) },
-                headlineContent = {
-                    Text(
-                        format.due(task, today) ?: stringResource(R.string.detail_no_date),
-                        color = when {
-                            task.dueDate == null -> colors.onSurfaceVariant
-                            task.isOverdue(now) -> colors.error
-                            else -> colors.onSurface
-                        },
-                    )
-                },
-                supportingContent = if (task.dueDate == null && !done) {
-                    { Text(stringResource(R.string.detail_anytime_hint)) }
-                } else {
-                    null
-                },
-            )
-            if (task.steps > 1 && !done) {
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    leadingContent = { Icon(RangeIcons.CheckCircle, contentDescription = null) },
-                    headlineContent = { Text(stringResource(R.string.detail_progress, task.doneCount, task.steps)) },
-                    trailingContent = if (task.doneCount > 0) {
-                        { TextButton(onClick = actions.uncheck) { Text(stringResource(R.string.snackbar_undo)) } }
-                    } else {
-                        null
-                    },
-                )
-            }
-            task.repeat?.let { repeat ->
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    leadingContent = { Icon(RangeIcons.Repeat, contentDescription = null) },
-                    headlineContent = { Text(format.repeat(repeat, today)) },
-                )
-                HistoryRow(task, history, today, onClick = actions.openHistory)
-                Spacer(Modifier.size(RangeSpace.s4))
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TaskEditor(
-    task: Task,
-    now: LocalDateTime,
-    onCancel: () -> Unit,
-    onSave: (title: String, details: String, schedule: Schedule?, scheduleChanged: Boolean, endNow: Boolean) -> Unit,
-) {
-    val format = rememberTaskFormat()
-    val today = now.toLocalDate()
-    val title = rememberTextFieldState(task.title)
-    val details = rememberTextFieldState(task.details)
-    var schedule by remember { mutableStateOf(task.editableSchedule) }
-    var scheduleChanged by remember { mutableStateOf(false) }
-    var editingSchedule by remember { mutableStateOf(false) }
-    var confirmingDiscard by remember { mutableStateOf(false) }
-    // The task as saving would leave it, while asking what to do about an end that is already behind it.
-    var pastEnd by remember { mutableStateOf<Task?>(null) }
-    val save = { endNow: Boolean -> onSave(title.text.toString(), details.text.toString(), schedule, scheduleChanged, endNow) }
-    val requestNotifications = rememberNotificationPermissionRequest()
-
-    val changed = title.text.toString() != task.title || details.text.toString() != task.details || scheduleChanged
-    val cancel = { if (changed) confirmingDiscard = true else onCancel() }
-    BackHandler(onBack = cancel)
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.detail_edit_title)) },
-                navigationIcon = {
-                    IconButton(onClick = cancel) { Icon(RangeIcons.Close, contentDescription = stringResource(R.string.dialog_cancel)) }
-                },
-                actions = {
-                    TextButton(
-                        onClick = {
-                            val after = if (scheduleChanged) task.rescheduled(schedule, now) else task
-                            if (scheduleChanged && after.isPastEnd) pastEnd = after else save(false)
-                        },
-                        enabled = title.text.isNotBlank(),
-                    ) { Text(stringResource(R.string.detail_save)) }
-                },
-            )
         },
     ) { padding ->
         Column(
@@ -313,89 +228,123 @@ private fun TaskEditor(
                 .imePadding()
                 .verticalScroll(rememberScrollState()),
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s2),
-                verticalArrangement = Arrangement.spacedBy(RangeSpace.s4),
-            ) {
-                OutlinedTextField(
-                    state = title,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.detail_title)) },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                )
-                OutlinedTextField(
-                    state = details,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.detail_details_label)) },
-                    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                )
-            }
-            val current = schedule
-            ListItem(
-                modifier = Modifier.clickable { editingSchedule = true },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                leadingContent = { Icon(RangeIcons.CalendarToday, contentDescription = null) },
-                headlineContent = { Text(current?.let { format.schedule(it, today) } ?: stringResource(R.string.schedule_add)) },
-                supportingContent = current?.repeat?.let { repeat -> { Text(format.repeat(repeat, today)) } },
-                trailingContent = current?.let {
-                    {
-                        IconButton(
-                            onClick = {
-                                schedule = null
-                                scheduleChanged = true
-                            },
-                        ) { Icon(RangeIcons.Close, contentDescription = stringResource(R.string.schedule_remove)) }
+            val textPadding = Modifier.fillMaxWidth().padding(horizontal = RangeSpace.s4 + 2.dp)
+            BasicTextField(
+                state = title,
+                modifier = textPadding.padding(top = RangeSpace.s1),
+                textStyle = MaterialTheme.typography.headlineMedium.copy(
+                    color = if (done) colors.onSurfaceVariant else colors.onSurface,
+                    textDecoration = if (done) TextDecoration.LineThrough else null,
+                ),
+                cursorBrush = SolidColor(colors.primary),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                onKeyboardAction = { focus.clearFocus() },
+                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
+            )
+            BasicTextField(
+                state = details,
+                modifier = textPadding.padding(top = RangeSpace.s2),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurfaceVariant),
+                cursorBrush = SolidColor(colors.primary),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                decorator = { field ->
+                    if (details.text.isEmpty()) {
+                        Text(stringResource(R.string.new_task_details), style = MaterialTheme.typography.bodyLarge, color = colors.outline)
                     }
+                    field()
                 },
             )
+            Spacer(Modifier.height(RangeSpace.s6))
+            RangeCard {
+                val dueColor = if (task.isOverdue(now)) colors.error else colors.onSurfaceVariant
+                RangePropertyRow(
+                    RangeIcons.CalendarToday,
+                    stringResource(R.string.property_date),
+                    task.dueDate?.let { format.day(it, today) } ?: stringResource(R.string.detail_no_date),
+                    onClick = { editingSchedule = true },
+                    valueColor = dueColor,
+                )
+                RangeCardDivider(inset = 52.dp)
+                RangePropertyRow(
+                    RangeIcons.Schedule,
+                    stringResource(R.string.property_time),
+                    task.times.takeIf { it.isNotEmpty() }?.joinToString(", ", transform = format::time) ?: stringResource(R.string.property_none),
+                    onClick = { editingSchedule = true },
+                )
+                RangeCardDivider(inset = 52.dp)
+                RangePropertyRow(
+                    RangeIcons.Repeat,
+                    stringResource(R.string.schedule_repeat),
+                    task.repeat?.let { format.repeat(it, today) } ?: stringResource(R.string.property_never),
+                    onClick = { editingSchedule = true },
+                )
+            }
+            if (task.steps > 1 && !done) {
+                Spacer(Modifier.height(RangeSpace.s3))
+                RangeCard {
+                    Column(Modifier.padding(start = RangeSpace.s4, end = RangeSpace.s2, top = RangeSpace.s1, bottom = RangeSpace.s4)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 44.dp)) {
+                            Text(
+                                stringResource(R.string.detail_progress, task.doneCount, task.steps),
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (task.doneCount > 0) {
+                                TextButton(onClick = actions.uncheck) { Text(stringResource(R.string.snackbar_undo)) }
+                            }
+                        }
+                        Row(Modifier.padding(end = RangeSpace.s2).clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            repeat(task.steps) { step ->
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .height(8.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(if (step < task.doneCount) colors.primary else colors.surfaceContainerHigh),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (task.repeat != null) {
+                Spacer(Modifier.height(RangeSpace.s3))
+                HistoryRow(task, history, today, onClick = actions.openHistory)
+            }
+            Spacer(Modifier.height(RangeSpace.s4))
         }
     }
 
     if (editingSchedule) {
         ScheduleSheet(
-            initial = schedule,
+            initial = task.editableSchedule,
             today = today,
-            onDone = {
-                schedule = it
-                scheduleChanged = true
+            onDone = { schedule ->
+                if (task.rescheduled(schedule, now).isPastEnd) pastEnd = schedule else actions.setSchedule(schedule, false)
                 requestNotifications()
             },
             onDismiss = { editingSchedule = false },
-            onClear = if (schedule != null) {
-                {
-                    schedule = null
-                    scheduleChanged = true
-                }
+            onClear = if (task.dueDate != null) {
+                { actions.setSchedule(null, false) }
             } else {
                 null
             },
         )
     }
 
-    pastEnd?.let { after ->
+    pastEnd?.let { schedule ->
         PastEndDialog(
-            task = after,
+            task = task.rescheduled(schedule, now),
             today = today,
-            onLastDay = { save(false) },
-            onEndNow = { save(true) },
-            onDismiss = { pastEnd = null },
-        )
-    }
-
-    if (confirmingDiscard) {
-        AlertDialog(
-            onDismissRequest = { confirmingDiscard = false },
-            title = { Text(stringResource(R.string.detail_discard_title)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmingDiscard = false
-                        onCancel()
-                    },
-                ) { Text(stringResource(R.string.detail_discard)) }
+            onLastDay = {
+                actions.setSchedule(schedule, false)
+                pastEnd = null
             },
-            dismissButton = { TextButton(onClick = { confirmingDiscard = false }) { Text(stringResource(R.string.detail_keep_editing)) } },
+            onEndNow = {
+                actions.setSchedule(schedule, true)
+                pastEnd = null
+            },
+            onDismiss = { pastEnd = null },
         )
     }
 }

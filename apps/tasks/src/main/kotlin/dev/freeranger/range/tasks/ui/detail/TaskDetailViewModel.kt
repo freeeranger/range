@@ -24,12 +24,14 @@ class TaskDetailViewModel(
     /** The task's finished and part-done days, for its record. */
     val history: StateFlow<List<Completion>> = repository.history(id).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** Saves an edit. The schedule is only rewritten if it was touched; [endNow] ends a repeat whose new end is behind it. */
-    fun save(title: String, details: String, schedule: Schedule?, scheduleChanged: Boolean, endNow: Boolean) {
-        appScope.launch {
-            repository.editText(id, title, details)
-            if (scheduleChanged) repository.setSchedule(id, schedule, endNow)
-        }
+    /** Saves the title and details as typed on the page. */
+    fun editText(title: String, details: String) {
+        appScope.launch { repository.editText(id, title, details) }
+    }
+
+    /** Saves a schedule from the sheet; [endNow] ends a repeat whose new end is behind it. */
+    fun setSchedule(schedule: Schedule?, endNow: Boolean) {
+        appScope.launch { repository.setSchedule(id, schedule, endNow) }
     }
 
     /** Ticks off once, like the list's checkbox. [onDayDone] runs if that finished the task for today. */

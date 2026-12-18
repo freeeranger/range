@@ -184,4 +184,13 @@
     <string name="history_next">Nästa</string>
     <string name="history_day_done">klar</string>
     <string name="history_day_missed">missad</string>
+
+    <!-- The new-task sheet and a task's page: its properties as rows -->
+    <string name="new_task_pick_day">Välj dag</string>
+    <string name="new_task_add">Lägg till</string>
+    <string name="property_date">Datum</string>
+    <string name="property_time">Tid</string>
+    <string name="property_none">Ingen</string>
+    <string name="action_more">Mer</string>
+    <string name="property_never">Aldrig</string>
 </resources>

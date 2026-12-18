@@ -192,4 +192,13 @@
     <!-- Read out after a calendar day's date. -->
     <string name="history_day_done">done</string>
     <string name="history_day_missed">missed</string>
+
+    <!-- The new-task sheet and a task's page: its properties as rows -->
+    <string name="new_task_pick_day">Pick a day</string>
+    <string name="new_task_add">Add task</string>
+    <string name="property_date">Date</string>
+    <string name="property_time">Time</string>
+    <string name="property_none">None</string>
+    <string name="action_more">More</string>
+    <string name="property_never">Never</string>
 </resources>

@@ -330,7 +330,8 @@ class ScreenshotTest {
     fun historyMonthSwedish() = capture { History(HistoryView.Month) }
 
     @Test
-    fun detailEditing() = capture { TaskDetailScreen(vitamins, now, TaskDetailActions(), initiallyEditing = true) }
+    @Config(qualifiers = "sv-rSE-$PHONE")
+    fun detailSwedish() = capture { TaskDetailScreen(vitaminsSince, now, TaskDetailActions(), history = vitaminsHistory) }
 
     // Stretching every day since 1 October; the edit ends it after 10 times on day 23.
     private val pastEnd = task(6, "Stretch", schedule = Schedule(friday.minusDays(22), emptyList(), Repeat(anchor = friday.minusDays(22))))
@@ -338,7 +339,7 @@ class ScreenshotTest {
 
     @Composable
     private fun PastEnd() {
-        TaskDetailScreen(pastEnd, now, TaskDetailActions(), initiallyEditing = true)
+        TaskDetailScreen(pastEnd, now, TaskDetailActions())
         PastEndDialog(pastEnd, friday, onLastDay = {}, onEndNow = {}, onDismiss = {})
     }
 

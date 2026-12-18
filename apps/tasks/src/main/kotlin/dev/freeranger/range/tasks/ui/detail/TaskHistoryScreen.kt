@@ -1,34 +1,33 @@
 package dev.freeranger.range.tasks.ui.detail
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -40,12 +39,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -68,15 +70,20 @@ import dev.freeranger.range.tasks.data.Task
 import dev.freeranger.range.tasks.ui.common.TaskFormat
 import dev.freeranger.range.tasks.ui.common.rememberNow
 import dev.freeranger.range.tasks.ui.common.rememberTaskFormat
+import dev.freeranger.range.ui.components.RangeCard
+import dev.freeranger.range.ui.components.RangeCardDivider
+import dev.freeranger.range.ui.components.RangeCardMargin
 import dev.freeranger.range.ui.components.RangeMonthGrid
 import dev.freeranger.range.ui.components.RangePeriod
 import dev.freeranger.range.ui.components.RangePeriodPager
+import dev.freeranger.range.ui.components.RangeSegmentedControl
+import dev.freeranger.range.ui.components.rangeSelectionFrame
 import dev.freeranger.range.ui.icons.RangeIcons
 import dev.freeranger.range.ui.theme.RangeSpace
-import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.time.DayOfWeek
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 /**
  * The row on a repeating task's page that opens its history: the streak so far, the best one and
@@ -87,41 +94,44 @@ internal fun HistoryRow(task: Task, completions: List<Completion>, today: LocalD
     val history = remember(task, completions, today) { TaskHistory(task, completions, today) }
     if (!history.hasRecord) return
     val colors = MaterialTheme.colorScheme
-    ListItem(
-        modifier = Modifier
-            .padding(horizontal = RangeSpace.s2)
-            .clip(MaterialTheme.shapes.large)
-            .clickable(onClick = onClick),
-        colors = ListItemDefaults.colors(containerColor = colors.surfaceContainer),
-        leadingContent = { Icon(RangeIcons.History, contentDescription = null, tint = colors.primary) },
-        headlineContent = {
-            Text(
-                if (history.streak > 0) {
-                    pluralStringResource(R.plurals.history_row_streak, history.streak, history.streak)
-                } else {
-                    stringResource(R.string.history_title)
-                },
-            )
-        },
-        supportingContent = if (history.best > 0) {
-            { Text(stringResource(R.string.history_row_best, history.best)) }
-        } else {
-            null
-        },
-        trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    for (back in 6L downTo 0L) {
-                        val day = today.minusDays(back)
-                        val mark = history.mark(day)
-                        Canvas(Modifier.size(8.dp)) { drawMark(mark, day == today, colors.primary, colors.outlineVariant, colors.error) }
+    val headline = if (history.streak > 0) {
+        pluralStringResource(R.plurals.history_row_streak, history.streak, history.streak)
+    } else {
+        stringResource(R.string.history_title)
+    }
+    RangeCard {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(start = RangeSpace.s3, end = RangeSpace.s3, top = RangeSpace.s3, bottom = RangeSpace.s3),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(40.dp).clip(MaterialTheme.shapes.medium).background(colors.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(RangeIcons.Fire, contentDescription = null, tint = colors.primary, modifier = Modifier.size(22.dp))
+            }
+            Column(Modifier.weight(1f).padding(horizontal = RangeSpace.s3)) {
+                Text(headline, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+                if (history.best > 0) {
+                    Text(stringResource(R.string.history_row_best, history.best), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                }
+            }
+            Row(Modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                for (back in 6L downTo 0L) {
+                    val day = today.minusDays(back)
+                    val mark = history.mark(day)
+                    Canvas(Modifier.size(width = 8.dp, height = 16.dp)) {
+                        drawMark(mark, day == today, colors.primary, colors.surfaceContainerHigh, colors.error, corner = 2.dp.toPx())
                     }
                 }
-                Spacer(Modifier.width(RangeSpace.s2))
-                Icon(RangeIcons.ChevronRight, contentDescription = null)
             }
-        },
-    )
+            Spacer(Modifier.width(RangeSpace.s2))
+            Icon(RangeIcons.ChevronRight, contentDescription = null, tint = colors.outline, modifier = Modifier.size(18.dp))
+        }
+    }
 }
 
 @Composable
@@ -196,27 +206,24 @@ fun TaskHistoryScreen(
                 style = MaterialTheme.typography.bodyLarge,
                 color = colors.onSurfaceVariant,
             )
-            SingleChoiceSegmentedButtonRow(
-                Modifier.fillMaxWidth().padding(horizontal = RangeSpace.gutter).padding(top = RangeSpace.s6, bottom = RangeSpace.s4),
-            ) {
-                HistoryView.entries.forEachIndexed { index, option ->
-                    SegmentedButton(
-                        selected = option == view,
-                        onClick = { onPickView(option) },
-                        shape = SegmentedButtonDefaults.itemShape(index, HistoryView.entries.size),
-                    ) {
-                        Text(stringResource(option.label))
-                    }
+            RangeSegmentedControl(
+                options = HistoryView.entries.map { stringResource(it.label) },
+                selected = view.ordinal,
+                onSelect = { onPickView(HistoryView.entries[it]) },
+                modifier = Modifier.padding(horizontal = RangeCardMargin).padding(top = RangeSpace.s6, bottom = RangeSpace.s3),
+            )
+            RangeCard {
+                Row(Modifier.height(IntrinsicSize.Min)) {
+                    Stat(history.streak.toString(), pluralStringResource(R.plurals.history_streak, history.streak), Modifier.weight(1f))
+                    VerticalDivider(color = colors.outlineVariant)
+                    Stat(history.best.toString(), stringResource(R.string.history_best), Modifier.weight(1f))
+                    VerticalDivider(color = colors.outlineVariant)
+                    Stat(
+                        totals.percent?.let { NumberFormat.getPercentInstance(format.locale).format(it / 100.0) } ?: "–",
+                        rateLabel(view, start, today, format),
+                        Modifier.weight(1f),
+                    )
                 }
-            }
-            Row(Modifier.padding(horizontal = RangeSpace.gutter), horizontalArrangement = Arrangement.spacedBy(RangeSpace.s2)) {
-                Stat(history.streak.toString(), pluralStringResource(R.plurals.history_streak, history.streak), Modifier.weight(1f))
-                Stat(history.best.toString(), stringResource(R.string.history_best), Modifier.weight(1f))
-                Stat(
-                    totals.percent?.let { NumberFormat.getPercentInstance(format.locale).format(it / 100.0) } ?: "–",
-                    rateLabel(view, start, today, format),
-                    Modifier.weight(1f),
-                )
             }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = RangeSpace.s1).padding(top = RangeSpace.s4),
@@ -294,11 +301,9 @@ private fun rateLabel(view: HistoryView, start: LocalDate, today: LocalDate, for
 
 @Composable
 private fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
-    Surface(modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.padding(horizontal = RangeSpace.s3, vertical = RangeSpace.s2 + 2.dp).semantics(mergeDescendants = true) {}) {
-            Text(value, style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"), maxLines = 1)
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        }
+    Column(modifier.padding(horizontal = RangeSpace.s3 + 2.dp, vertical = RangeSpace.s3).semantics(mergeDescendants = true) {}) {
+        Text(value, style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"), maxLines = 1)
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }
 
@@ -306,8 +311,9 @@ private fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
 @Composable
 private fun WeekPage(start: LocalDate, history: TaskHistory, today: LocalDate, format: TaskFormat, onOpenDay: (LocalDate) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().padding(top = RangeSpace.s2)) {
+    RangeCard(Modifier.padding(top = RangeSpace.s1)) {
         for (offset in 0L until 7L) {
+            if (offset > 0) RangeCardDivider(inset = 64.dp)
             val day = start.plusDays(offset)
             val mark = history.mark(day)
             val status = when (mark) {
@@ -324,7 +330,7 @@ private fun WeekPage(start: LocalDate, history: TaskHistory, today: LocalDate, f
                 Modifier
                     .fillMaxWidth()
                     .clickable(enabled = day <= today, role = Role.Button) { onOpenDay(day) }
-                    .padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s1)
+                    .padding(horizontal = RangeSpace.s3, vertical = 6.dp)
                     .semantics(mergeDescendants = true) {},
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -400,42 +406,42 @@ private fun MiniMonth(month: LocalDate, firstDayOfWeek: DayOfWeek, history: Task
     val lead = (month.dayOfWeek.value - firstDayOfWeek.value + 7) % 7
     Canvas(Modifier.fillMaxWidth().aspectRatio(7f / 6f)) {
         val cell = size.width / 7
-        val dot = cell * 0.8f
+        val dot = cell * 0.82f
         marks.forEachIndexed { index, (day, mark) ->
             val slot = lead + index
             val topLeft = Offset((slot % 7) * cell + (cell - dot) / 2, (slot / 7) * cell + (cell - dot) / 2)
             translate(topLeft.x, topLeft.y) {
-                drawMark(mark, day == today, colors.primary, colors.outlineVariant, colors.error, Size(dot, dot))
+                drawMark(mark, day == today, colors.primary, colors.surfaceContainerHigh, colors.error, Size(dot, dot))
             }
         }
     }
 }
 
-/** A dot for one day: filled when done, a slice per tick when part done, a red ring when missed, faint when still to come. */
-private fun DrawScope.drawMark(mark: DayMark?, isToday: Boolean, lit: Color, idle: Color, missed: Color, area: Size = size) {
-    val radius = area.minDimension / 2
-    val center = Offset(area.width / 2, area.height / 2)
+/** A small square for one day: filled when done, filled from the bottom a slice per tick when part done, a red outline when missed, faint when still to come. */
+private fun DrawScope.drawMark(mark: DayMark?, isToday: Boolean, lit: Color, idle: Color, missed: Color, area: Size = size, corner: Float = area.minDimension * 0.22f) {
+    val radius = CornerRadius(corner)
     when (mark) {
-        is DayMark.Done -> drawCircle(lit, radius, center)
+        is DayMark.Done -> drawRoundRect(lit, size = area, cornerRadius = radius)
         is DayMark.Part -> {
-            drawCircle(idle, radius, center)
-            drawArc(lit, -90f, 360f * mark.ticks / mark.steps.coerceAtLeast(1), useCenter = true, size = area)
+            drawRoundRect(idle, size = area, cornerRadius = radius)
+            val share = mark.ticks.toFloat() / mark.steps.coerceAtLeast(1)
+            clipPath(Path().apply { addRoundRect(RoundRect(0f, 0f, area.width, area.height, radius)) }) {
+                drawRect(lit, topLeft = Offset(0f, area.height * (1 - share)), size = Size(area.width, area.height * share))
+            }
         }
         DayMark.Missed -> {
-            val width = (radius * 0.35f).coerceAtMost(1.5.dp.toPx())
-            drawCircle(missed, radius - width / 2, center, style = Stroke(width))
+            val width = (area.minDimension * 0.14f).coerceAtMost(1.5.dp.toPx())
+            drawRoundRect(missed, topLeft = Offset(width / 2, width / 2), size = Size(area.width - width, area.height - width), cornerRadius = radius, style = Stroke(width))
         }
-        DayMark.Due -> drawCircle(idle.copy(alpha = if (isToday) 1f else 0.4f), radius, center)
+        DayMark.Due -> drawRoundRect(idle.copy(alpha = if (isToday) 1f else 0.5f), size = area, cornerRadius = radius)
         null -> Unit
     }
 }
 
-/** One day of the calendar, ringed like the list's checkbox: filled when done, an arc per tick when part done. */
+/** One day of the calendar as a square: filled when done, filled from the bottom a slice per tick when part done; today framed as a selection. */
 @Composable
 private fun HistoryDay(day: LocalDate, mark: DayMark?, today: LocalDate, format: TaskFormat, onOpen: (() -> Unit)?, size: Dp = 40.dp) {
     val colors = MaterialTheme.colorScheme
-    val accent = colors.primary
-    val idle = colors.outlineVariant
     val status = when (mark) {
         is DayMark.Done -> stringResource(R.string.history_day_done)
         is DayMark.Part -> stringResource(R.string.detail_progress, mark.ticks, mark.steps)
@@ -443,59 +449,31 @@ private fun HistoryDay(day: LocalDate, mark: DayMark?, today: LocalDate, format:
         DayMark.Due, null -> null
     }
     val description = listOfNotNull(format.header(day), status).joinToString(", ")
+    val shape = RoundedCornerShape(9.dp)
     Box(
         Modifier
             .size(size)
-            .clip(CircleShape)
+            .then(if (day == today) Modifier.rangeSelectionFrame() else Modifier)
+            .clip(shape)
             .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier)
             .clearAndSetSemantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            when (mark) {
-                is DayMark.Done -> drawCircle(accent)
-                is DayMark.Part -> drawSteps(mark.steps, mark.ticks, accent, idle)
-                DayMark.Missed -> drawCircle(colors.error, radius = this.size.minDimension / 2 - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
-                DayMark.Due -> drawSteps(1, 0, accent, if (day == today) idle else idle.copy(alpha = 0.5f))
-                null -> Unit
-            }
+            drawMark(mark, day == today, colors.primary, colors.surfaceContainerHigh, colors.error, corner = 9.dp.toPx())
         }
+        val filled = mark is DayMark.Done || (mark is DayMark.Part && mark.ticks * 2 >= mark.steps)
         Text(
             day.dayOfMonth.toString(),
-            style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
-            fontWeight = when {
-                mark is DayMark.Done || day == today -> FontWeight.SemiBold
-                mark == DayMark.Missed -> FontWeight.Medium
-                else -> FontWeight.Normal
-            },
+            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+            fontWeight = if (mark is DayMark.Done || day == today) FontWeight.SemiBold else FontWeight.Medium,
             color = when {
-                mark is DayMark.Done -> colors.onPrimary
+                filled -> colors.onPrimary
                 mark == DayMark.Missed -> colors.error
-                day == today -> colors.primary
                 mark == null -> colors.onSurface.copy(alpha = 0.38f)
                 mark == DayMark.Due -> colors.onSurfaceVariant
                 else -> colors.onSurface
             },
-        )
-    }
-}
-
-/** A ring split into [steps] arcs, the first [ticks] of them lit, as on the list's checkbox. */
-private fun DrawScope.drawSteps(steps: Int, ticks: Int, lit: Color, idle: Color) {
-    val segments = steps.coerceAtLeast(1)
-    val gap = if (segments > 1) 16f else 0f
-    val sweep = 360f / segments - gap
-    val width = 2.5.dp.toPx()
-    val inset = width / 2 + 1.dp.toPx()
-    for (i in 0 until segments) {
-        drawArc(
-            color = if (i < ticks) lit else idle,
-            startAngle = -90f + gap / 2 + i * (sweep + gap),
-            sweepAngle = sweep,
-            useCenter = false,
-            topLeft = Offset(inset, inset),
-            size = Size(size.width - 2 * inset, size.height - 2 * inset),
-            style = Stroke(width = width, cap = if (segments > 1) StrokeCap.Round else StrokeCap.Butt),
         )
     }
 }
