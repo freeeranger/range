@@ -70,14 +70,28 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.TemporalAdjusters
 
-/** [deleting] is a task just deleted from its page, to delete here so the snackbar can offer Undo; [onDeleted] says it's done. */
+/**
+ * [deleting] is a task just deleted from its page, to delete here so the snackbar can offer Undo;
+ * [onDeleted] says it's done. [showDay] is a day picked on a task's page, to go to; [onDayShown] says it's done.
+ */
 @Composable
-fun TaskListRoute(onOpenTask: (Long) -> Unit, onOpenSettings: () -> Unit, deleting: Long? = null, onDeleted: () -> Unit = {}) {
+fun TaskListRoute(
+    onOpenTask: (Long) -> Unit,
+    onOpenSettings: () -> Unit,
+    deleting: Long? = null,
+    onDeleted: () -> Unit = {},
+    showDay: LocalDate? = null,
+    onDayShown: () -> Unit = {},
+) {
     val container = LocalAppContainer.current
     val viewModel = viewModel { TaskListViewModel(container.repository) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalContext.current.resources
+    val now = rememberNow()
+
+    // At launch and each midnight: a repeat left part done moves on to its new day.
+    LaunchedEffect(now.toLocalDate()) { viewModel.leaveGoneDays() }
 
     // Every tick gets an Undo, as in Google Tasks: the one way to take back any tick.
     LaunchedEffect(viewModel) {
@@ -109,8 +123,10 @@ fun TaskListRoute(onOpenTask: (Long) -> Unit, onOpenSettings: () -> Unit, deleti
 
     TaskListScreen(
         state = state,
-        now = rememberNow(),
+        now = now,
         snackbar = snackbar,
+        showDay = showDay,
+        onDayShown = onDayShown,
         actions = TaskListActions(
             add = viewModel::add,
             check = viewModel::check,
@@ -145,6 +161,8 @@ fun TaskListScreen(
     actions: TaskListActions,
     modifier: Modifier = Modifier,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    showDay: LocalDate? = null,
+    onDayShown: () -> Unit = {},
     initiallySelected: LocalDate? = null,
     initiallyAdding: Boolean = false,
     initiallyShowingCompleted: Boolean = false,
@@ -155,6 +173,11 @@ fun TaskListScreen(
     var picked by rememberSaveable { mutableStateOf(initiallySelected) }
     val day = picked?.takeIf { it != today } ?: today
     val select = { date: LocalDate -> picked = date.coerceIn(RangeDays.first, RangeDays.last).takeIf { it != today } }
+    LaunchedEffect(showDay) {
+        if (showDay == null) return@LaunchedEffect
+        select(showDay)
+        onDayShown()
+    }
     var adding by rememberSaveable { mutableStateOf(initiallyAdding) }
     var pickingDate by rememberSaveable { mutableStateOf(false) }
     var showCompleted by rememberSaveable { mutableStateOf(initiallyShowingCompleted) }
@@ -302,7 +325,17 @@ private fun DayList(
             TaskRow(task, done = false, now, format, actions, due = null, modifier = itemModifier)
         }
         section("missed", R.string.section_missed, view.missed) { task, itemModifier ->
-            TaskRow(task, done = false, now, format, actions, due = timesText(task, format, today), missedOn = day, modifier = itemModifier)
+            TaskRow(
+                task,
+                done = false,
+                now,
+                format,
+                actions,
+                due = timesText(task, format, today),
+                missedOn = day,
+                missedTicks = view.missedTicks[task.id] ?: 0,
+                modifier = itemModifier,
+            )
         }
         if (day < today) {
             // History: nothing else is listed on a past day, so there's nothing to fold it away from.
@@ -358,7 +391,7 @@ private fun timesText(task: Task, format: TaskFormat, today: LocalDate): String?
  * once; a task due several times a day fills a segment per tick and is done after the last.
  * A repeating task on a day that hasn't come yet can't be ticked, and neither can a [preview]
  * of one of its later repeats. A [history] row, on a past day, is read-only. A row [missedOn] a
- * past day ticks off for that day.
+ * past day ticks off for that day, and shows the [missedTicks] it got if it went by part done.
  */
 @Composable
 private fun TaskRow(
@@ -372,12 +405,17 @@ private fun TaskRow(
     preview: Boolean = false,
     history: Boolean = false,
     missedOn: LocalDate? = null,
+    missedTicks: Int = 0,
 ) {
     val today = now.toLocalDate()
     val canCheck = missedOn != null || (!preview && task.canCheck(today))
     val colors = MaterialTheme.colorScheme
-    // A missed day's ticks are its own; only the day the task is still on has some already.
-    val doneCount = if (preview || (missedOn != null && task.dueDate != missedOn)) 0 else task.doneCount
+    // A missed day's ticks are its own: the task's count is for the day it's on now.
+    val doneCount = when {
+        preview -> 0
+        missedOn != null && task.dueDate != missedOn -> missedTicks
+        else -> task.doneCount
+    }
 
     ListItem(
         modifier = modifier.clickable { actions.open(task.id) },

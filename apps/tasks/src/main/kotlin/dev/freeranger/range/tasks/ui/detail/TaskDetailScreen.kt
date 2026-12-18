@@ -51,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.freeranger.range.tasks.LocalAppContainer
 import dev.freeranger.range.tasks.R
+import dev.freeranger.range.tasks.data.Completion
 import dev.freeranger.range.tasks.data.RepeatEnd
 import dev.freeranger.range.tasks.data.Schedule
 import dev.freeranger.range.tasks.data.Task
@@ -68,14 +69,16 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 
 @Composable
-fun TaskDetailRoute(id: Long, onBack: () -> Unit, onDelete: () -> Unit) {
+fun TaskDetailRoute(id: Long, onBack: () -> Unit, onDelete: () -> Unit, onOpenHistory: () -> Unit) {
     val container = LocalAppContainer.current
     val viewModel = viewModel(key = "task-$id") { TaskDetailViewModel(id, container.repository, container.scope) }
     val task by viewModel.task.collectAsStateWithLifecycle()
+    val history by viewModel.history.collectAsStateWithLifecycle()
 
     TaskDetailScreen(
         task = task ?: return,
         now = rememberNow(),
+        history = history,
         actions = TaskDetailActions(
             back = onBack,
             save = viewModel::save,
@@ -84,6 +87,7 @@ fun TaskDetailRoute(id: Long, onBack: () -> Unit, onDelete: () -> Unit) {
             reopen = viewModel::reopen,
             // The list behind deletes it, so its snackbar can offer Undo.
             delete = onDelete,
+            openHistory = onOpenHistory,
         ),
     )
 }
@@ -97,15 +101,21 @@ data class TaskDetailActions(
     val uncheck: () -> Unit = {},
     val reopen: () -> Unit = {},
     val delete: () -> Unit = {},
+    /** Opens a repeating task's history. */
+    val openHistory: () -> Unit = {},
 )
 
-/** Shows a task; the Edit button swaps in the editor until Save or Cancel. */
+/**
+ * Shows a task, with a row opening a repeating task's history once its [history] of finished and
+ * part-done days has something to show; the Edit button swaps in the editor until Save or Cancel.
+ */
 @Composable
 fun TaskDetailScreen(
     task: Task,
     now: LocalDateTime,
     actions: TaskDetailActions,
     modifier: Modifier = Modifier,
+    history: List<Completion> = emptyList(),
     initiallyEditing: Boolean = false,
 ) {
     var editing by rememberSaveable { mutableStateOf(initiallyEditing) }
@@ -121,14 +131,20 @@ fun TaskDetailScreen(
                 },
             )
         } else {
-            TaskView(task, now, actions, onEdit = { editing = true })
+            TaskView(task, now, actions, history, onEdit = { editing = true })
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TaskView(task: Task, now: LocalDateTime, actions: TaskDetailActions, onEdit: () -> Unit) {
+private fun TaskView(
+    task: Task,
+    now: LocalDateTime,
+    actions: TaskDetailActions,
+    history: List<Completion>,
+    onEdit: () -> Unit,
+) {
     val format = rememberTaskFormat()
     val today = now.toLocalDate()
     val done = task.isDone(today)
@@ -240,6 +256,8 @@ private fun TaskView(task: Task, now: LocalDateTime, actions: TaskDetailActions,
                     leadingContent = { Icon(RangeIcons.Repeat, contentDescription = null) },
                     headlineContent = { Text(format.repeat(repeat, today)) },
                 )
+                HistoryRow(task, history, today, onClick = actions.openHistory)
+                Spacer(Modifier.size(RangeSpace.s4))
             }
         }
     }

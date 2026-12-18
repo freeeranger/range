@@ -150,4 +150,46 @@
     <string name="settings_reminders">Reminders</string>
     <string name="settings_all_day_reminder">Tasks without a time</string>
     <string name="snackbar_deleted">“%1$s” deleted</string>
+
+    <!-- A repeating task's history, opened from a row on its page -->
+    <string name="history_title">History</string>
+    <plurals name="history_row_streak">
+        <item quantity="one">%d day in a row</item>
+        <item quantity="other">%d days in a row</item>
+    </plurals>
+    <string name="history_row_best">Best %d</string>
+    <string name="history_week">Week</string>
+    <string name="history_month">Month</string>
+    <string name="history_year">Year</string>
+    <!-- Under the number of finished days in a row up to today. -->
+    <plurals name="history_streak">
+        <item quantity="one">day in a row</item>
+        <item quantity="other">days in a row</item>
+    </plurals>
+    <!-- Under the longest run of finished days so far. -->
+    <string name="history_best">best</string>
+    <!-- Under the share of days done in the week, month or year shown. -->
+    <string name="history_rate_this_week">this week</string>
+    <string name="history_rate_that_week">that week</string>
+    <string name="history_rate_month">in %s</string>
+    <string name="history_rate_year">in %s</string>
+    <plurals name="history_days">
+        <item quantity="one">%1$d of %2$d day done</item>
+        <item quantity="other">%1$d of %2$d days done</item>
+    </plurals>
+    <plurals name="history_part_done">
+        <item quantity="one">%d part done</item>
+        <item quantity="other">%d part done</item>
+    </plurals>
+    <plurals name="history_missed">
+        <item quantity="one">%d missed</item>
+        <item quantity="other">%d missed</item>
+    </plurals>
+    <string name="history_status_done">Done</string>
+    <string name="history_status_missed">Missed</string>
+    <string name="history_previous">Previous</string>
+    <string name="history_next">Next</string>
+    <!-- Read out after a calendar day's date. -->
+    <string name="history_day_done">done</string>
+    <string name="history_day_missed">missed</string>
 </resources>

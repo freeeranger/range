@@ -3,6 +3,7 @@ package dev.freeranger.range.tasks.data
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -23,8 +24,21 @@ class TasksPreferences(context: Context) {
         store.edit { it[ALL_DAY_REMINDER] = time.hour * 60 + time.minute }
     }
 
+    /** How a task's history was last shown, Month at first. */
+    val historyView: Flow<HistoryView> = store.data.map { prefs ->
+        HistoryView.entries.firstOrNull { it.name == prefs[HISTORY_VIEW] } ?: HistoryView.Month
+    }
+
+    suspend fun setHistoryView(view: HistoryView) {
+        store.edit { it[HISTORY_VIEW] = view.name }
+    }
+
     private companion object {
         /** Minutes after midnight. */
         val ALL_DAY_REMINDER = intPreferencesKey("all_day_reminder")
+        val HISTORY_VIEW = stringPreferencesKey("history_view")
     }
 }
+
+/** The stretch of days a task's history shows at once. */
+enum class HistoryView { Week, Month, Year }

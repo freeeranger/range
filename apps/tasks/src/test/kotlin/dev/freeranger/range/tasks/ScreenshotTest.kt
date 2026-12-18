@@ -7,7 +7,10 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
@@ -20,6 +23,7 @@ import androidx.compose.ui.test.performTouchInput
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.freeranger.range.tasks.data.Completion
+import dev.freeranger.range.tasks.data.HistoryView
 import dev.freeranger.range.tasks.data.Repeat
 import dev.freeranger.range.tasks.data.RepeatEnd
 import dev.freeranger.range.tasks.data.RepeatUnit
@@ -31,6 +35,7 @@ import dev.freeranger.range.tasks.data.withSchedule
 import dev.freeranger.range.tasks.ui.detail.PastEndDialog
 import dev.freeranger.range.tasks.ui.detail.TaskDetailActions
 import dev.freeranger.range.tasks.ui.detail.TaskDetailScreen
+import dev.freeranger.range.tasks.ui.detail.TaskHistoryScreen
 import dev.freeranger.range.tasks.ui.list.TaskListActions
 import dev.freeranger.range.tasks.ui.list.TaskListScreen
 import dev.freeranger.range.tasks.ui.list.TaskListState
@@ -94,6 +99,22 @@ class ScreenshotTest {
     private val plants = task(4, "Water the plants", schedule = Schedule(friday.plusDays(2), emptyList(), Repeat(unit = RepeatUnit.Week, anchor = friday.plusDays(2))))
 
     private val thursday = friday.minusDays(1)
+
+    // Twice a day since April: a day missed or left one of two here and there, today's morning done.
+    private val since = friday.minusDays(200)
+    private val missedDays = setOf(4L, 20L, 47L, 63L, 90L, 111L, 140L, 166L, 181L).map(friday::minusDays).toSet()
+    private val partDays = setOf(6L, 14L, 33L, 75L, 128L, 152L).map(friday::minusDays).toSet()
+    private val vitaminsSince = Task(id = 9, title = "Take vitamins", details = "With breakfast and dinner", createdAt = since.atTime(7, 0).atZone(ZoneId.systemDefault()).toInstant())
+        .withSchedule(Schedule(since, listOf(morning, evening), Repeat(anchor = since)), since.atTime(7, 0))
+        .copy(dueDate = friday, occurrence = 201)
+        .check(friday.atTime(8, 5), nowInstant)
+    private val vitaminsHistory = generateSequence(since) { it.plusDays(1) }
+        .takeWhile { it < friday }
+        .filter { it !in missedDays }
+        .map { day ->
+            Completion(taskId = 9, day = day, at = day.atTime(20, 5).atZone(ZoneId.systemDefault()).toInstant(), steps = 2, ticks = if (day in partDays) 1 else 2)
+        }
+        .toList()
 
     private fun ticked(id: Long, at: LocalDateTime) = Completion(taskId = id, day = at.toLocalDate(), at = at.atZone(ZoneId.systemDefault()).toInstant())
 
@@ -284,7 +305,29 @@ class ScreenshotTest {
     }
 
     @Test
-    fun detail() = capture { TaskDetailScreen(vitamins, now, TaskDetailActions()) }
+    fun detail() = capture { TaskDetailScreen(vitaminsSince, now, TaskDetailActions(), history = vitaminsHistory) }
+
+    @Composable
+    private fun History(view: HistoryView, initialDay: LocalDate = friday) {
+        var shown by remember { mutableStateOf(view) }
+        TaskHistoryScreen(vitaminsSince, vitaminsHistory, friday, shown, onPickView = { shown = it }, onBack = {}, onOpenDay = {}, initialDay = initialDay)
+    }
+
+    @Test
+    fun historyWeek() = capture { History(HistoryView.Week) }
+
+    @Test
+    fun historyMonth() = capture { History(HistoryView.Month) }
+
+    @Test
+    fun historyLastMonth() = capture { History(HistoryView.Month, initialDay = friday.minusMonths(1)) }
+
+    @Test
+    fun historyYear() = capture { History(HistoryView.Year) }
+
+    @Test
+    @Config(qualifiers = "sv-rSE-$PHONE")
+    fun historyMonthSwedish() = capture { History(HistoryView.Month) }
 
     @Test
     fun detailEditing() = capture { TaskDetailScreen(vitamins, now, TaskDetailActions(), initiallyEditing = true) }

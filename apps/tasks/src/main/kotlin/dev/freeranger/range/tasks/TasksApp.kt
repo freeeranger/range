@@ -19,6 +19,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import dev.freeranger.range.tasks.data.Task
 import dev.freeranger.range.tasks.ui.detail.TaskDetailRoute
+import dev.freeranger.range.tasks.ui.detail.TaskHistoryRoute
 import dev.freeranger.range.tasks.ui.list.TaskListRoute
 import dev.freeranger.range.tasks.ui.settings.TasksSettingsRoute
 import dev.freeranger.range.ui.settings.RangeAboutScreen
@@ -27,6 +28,7 @@ import dev.freeranger.range.ui.settings.RangeLicense
 import dev.freeranger.range.ui.settings.RangeLicenseScreen
 import dev.freeranger.range.ui.theme.RangeTransitions
 import kotlinx.serialization.Serializable
+import java.time.LocalDate
 
 val LocalAppContainer = staticCompositionLocalOf<AppContainer> { error("No AppContainer provided") }
 
@@ -38,6 +40,9 @@ data object TaskListKey : NavKey
 
 @Serializable
 data class TaskDetailKey(val id: Long) : NavKey
+
+@Serializable
+data class TaskHistoryKey(val id: Long) : NavKey
 
 @Serializable
 data object SettingsKey : NavKey
@@ -59,6 +64,8 @@ fun TasksApp(taskToOpen: Long?, onTaskOpened: () -> Unit) {
     val allDayReminder by container.preferences.allDayReminder.collectAsStateWithLifecycle(Task.ALL_DAY_REMINDER)
     // A task deleted from its page, handed to the list so it can offer Undo.
     var deleting by rememberSaveable { mutableStateOf<Long?>(null) }
+    // A day picked in a task's history, for the list to show once it's back on top.
+    var showingDay by rememberSaveable { mutableStateOf<LocalDate?>(null) }
 
     LaunchedEffect(taskToOpen) {
         if (taskToOpen == null) return@LaunchedEffect
@@ -89,6 +96,8 @@ fun TasksApp(taskToOpen: Long?, onTaskOpened: () -> Unit) {
                         onOpenSettings = { backStack.add(SettingsKey) },
                         deleting = deleting,
                         onDeleted = { deleting = null },
+                        showDay = showingDay,
+                        onDayShown = { showingDay = null },
                     )
                 }
                 entry<TaskDetailKey> { key ->
@@ -98,6 +107,17 @@ fun TasksApp(taskToOpen: Long?, onTaskOpened: () -> Unit) {
                         onDelete = {
                             deleting = key.id
                             back()
+                        },
+                        onOpenHistory = { backStack.add(TaskHistoryKey(key.id)) },
+                    )
+                }
+                entry<TaskHistoryKey> { key ->
+                    TaskHistoryRoute(
+                        id = key.id,
+                        onBack = back,
+                        onOpenDay = { day ->
+                            showingDay = day
+                            backStack.retainAll { it == TaskListKey }
                         },
                     )
                 }

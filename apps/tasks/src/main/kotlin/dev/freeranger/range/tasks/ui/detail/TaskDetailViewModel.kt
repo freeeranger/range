@@ -2,6 +2,7 @@ package dev.freeranger.range.tasks.ui.detail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.freeranger.range.tasks.data.Completion
 import dev.freeranger.range.tasks.data.Schedule
 import dev.freeranger.range.tasks.data.Task
 import dev.freeranger.range.tasks.data.TaskRepository
@@ -19,6 +20,9 @@ class TaskDetailViewModel(
     private val appScope: CoroutineScope,
 ) : ViewModel() {
     val task: StateFlow<Task?> = repository.task(id).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** The task's finished and part-done days, for its record. */
+    val history: StateFlow<List<Completion>> = repository.history(id).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Saves an edit. The schedule is only rewritten if it was touched; [endNow] ends a repeat whose new end is behind it. */
     fun save(title: String, details: String, schedule: Schedule?, scheduleChanged: Boolean, endNow: Boolean) {

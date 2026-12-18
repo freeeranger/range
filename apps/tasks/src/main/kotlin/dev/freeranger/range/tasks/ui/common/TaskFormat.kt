@@ -40,6 +40,9 @@ class TaskFormat(context: Context) {
     private val headerFormat = pattern("EEEEdMMMM")
     private val monthFormat = pattern("LLLL")
     private val monthYearFormat = pattern("MMMMy")
+    private val monthShortFormat = pattern("LLL")
+    private val dayMonthFormat = pattern("dMMM")
+    private val dayMonthYearFormat = pattern("dMMMy")
 
     /** The day this region's calendars start the week on: Monday in Sweden, Sunday in the US. */
     val firstDayOfWeek: DayOfWeek = WeekFields.of(locale).firstDayOfWeek
@@ -54,6 +57,25 @@ class TaskFormat(context: Context) {
     /** "October" above the week strip, with the year when it isn't this one: "January 2027". */
     fun month(date: LocalDate, today: LocalDate): String =
         date.format(if (date.year == today.year) monthFormat else monthYearFormat).capitalized()
+
+    /** "October", or "oktober" in Swedish, for the middle of a sentence. */
+    fun monthName(date: LocalDate): String = date.format(monthFormat)
+
+    /** "Oct", or "Okt" in Swedish: above a month in a year's overview. */
+    fun monthShort(date: LocalDate): String = date.format(monthShortFormat).removeSuffix(".").capitalized()
+
+    /** A week: "18 Oct – 24 Oct", with years when either isn't this one. */
+    fun span(start: LocalDate, end: LocalDate, today: LocalDate): String {
+        val format = if (start.year == today.year && end.year == today.year) dayMonthFormat else dayMonthYearFormat
+        return "${start.format(format)} – ${end.format(format)}"
+    }
+
+    /** "Today", "Yesterday" or the weekday's whole name: a day in a week's list. */
+    fun weekdayName(date: LocalDate, today: LocalDate): String = when (date) {
+        today -> res.getString(R.string.date_today)
+        today.minusDays(1) -> res.getString(R.string.date_yesterday)
+        else -> date.format(weekdayFormat).capitalized()
+    }
 
     fun weekday(day: DayOfWeek): String = day.getDisplayName(TextStyle.SHORT, locale)
 

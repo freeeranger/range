@@ -146,4 +146,42 @@
     <string name="settings_reminders">Påminnelser</string>
     <string name="settings_all_day_reminder">Uppgifter utan tid</string>
     <string name="snackbar_deleted">”%1$s” borttagen</string>
+
+    <!-- A repeating task's history, opened from a row on its page -->
+    <string name="history_title">Historik</string>
+    <plurals name="history_row_streak">
+        <item quantity="one">%d dag i rad</item>
+        <item quantity="other">%d dagar i rad</item>
+    </plurals>
+    <string name="history_row_best">Som bäst %d</string>
+    <string name="history_week">Vecka</string>
+    <string name="history_month">Månad</string>
+    <string name="history_year">År</string>
+    <plurals name="history_streak">
+        <item quantity="one">dag i rad</item>
+        <item quantity="other">dagar i rad</item>
+    </plurals>
+    <string name="history_best">som bäst</string>
+    <string name="history_rate_this_week">den här veckan</string>
+    <string name="history_rate_that_week">den veckan</string>
+    <string name="history_rate_month">i %s</string>
+    <string name="history_rate_year">under %s</string>
+    <plurals name="history_days">
+        <item quantity="one">%1$d av %2$d dag klar</item>
+        <item quantity="other">%1$d av %2$d dagar klara</item>
+    </plurals>
+    <plurals name="history_part_done">
+        <item quantity="one">%d delvis klar</item>
+        <item quantity="other">%d delvis klara</item>
+    </plurals>
+    <plurals name="history_missed">
+        <item quantity="one">%d missad</item>
+        <item quantity="other">%d missade</item>
+    </plurals>
+    <string name="history_status_done">Klar</string>
+    <string name="history_status_missed">Missad</string>
+    <string name="history_previous">Föregående</string>
+    <string name="history_next">Nästa</string>
+    <string name="history_day_done">klar</string>
+    <string name="history_day_missed">missad</string>
 </resources>
