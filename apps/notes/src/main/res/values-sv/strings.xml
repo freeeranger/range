@@ -38,10 +38,9 @@
     <string name="format_bullets">Punktlista</string>
     <string name="checklist_add">Listobjekt</string>
     <string name="checklist_remove">Ta bort objekt</string>
-    <plurals name="checklist_ticked">
-        <item quantity="one">%1$d avbockat objekt</item>
-        <item quantity="other">%1$d avbockade objekt</item>
-    </plurals>
+    <string name="checklist_ticked_section">Avbockade (%1$d)</string>
+    <string name="state_expanded">Utfälld</string>
+    <string name="state_collapsed">Hopfälld</string>
 
     <string name="note_lock">Lås</string>
     <string name="note_remove_lock">Ta bort låset</string>

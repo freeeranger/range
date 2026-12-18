@@ -43,10 +43,9 @@
     <string name="format_bullets">Bulleted list</string>
     <string name="checklist_add">List item</string>
     <string name="checklist_remove">Remove item</string>
-    <plurals name="checklist_ticked">
-        <item quantity="one">%1$d ticked item</item>
-        <item quantity="other">%1$d ticked items</item>
-    </plurals>
+    <string name="checklist_ticked_section">Ticked (%1$d)</string>
+    <string name="state_expanded">Expanded</string>
+    <string name="state_collapsed">Collapsed</string>
 
     <!-- Locked notes -->
     <string name="note_lock">Lock</string>

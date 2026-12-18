@@ -67,6 +67,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -138,7 +140,9 @@ fun NoteListScreen(
     initialQuery: String = "",
 ) {
     var query by rememberSaveable { mutableStateOf(initialQuery) }
-    val styles = rememberMarkdownStyles()
+    // Previews stay calm: a heading is only bold, at the preview's own size.
+    val noteStyles = rememberMarkdownStyles()
+    val styles = remember(noteStyles) { noteStyles.copy(heading = SpanStyle(fontWeight = FontWeight.SemiBold)) }
     val colors = MaterialTheme.colorScheme
 
     // The + button folds to its icon while the grid scrolls on, and opens again going back up.
@@ -324,16 +328,17 @@ private fun NoteCard(note: Note, styles: Markdown.Styles, onClick: () -> Unit, m
         val picture = note.images.firstOrNull()?.takeUnless { note.locked }
         if (picture != null) {
             val width = with(LocalDensity.current) { (LocalConfiguration.current.screenWidthDp.dp / 2).roundToPx() }
-            NoteImage(picture, width, Modifier.fillMaxWidth().heightIn(max = 220.dp), contentScale = ContentScale.Crop)
+            NoteImage(picture, width, Modifier.fillMaxWidth().heightIn(max = 160.dp), contentScale = ContentScale.Crop)
         }
+        val titleStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
         val hasText = note.locked || note.title.isNotBlank() || note.body.isNotBlank() || note.items.orEmpty().any { it.text.isNotBlank() }
-        if (hasText) Column(Modifier.padding(horizontal = RangeSpace.s4, vertical = RangeSpace.s3 + 2.dp), verticalArrangement = Arrangement.spacedBy(RangeSpace.s2)) {
+        if (hasText) Column(Modifier.padding(RangeSpace.s4), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (note.locked) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RangeSpace.s2)) {
                     Text(
                         note.title.trim().ifEmpty { stringResource(R.string.note_locked_untitled) },
                         modifier = Modifier.weight(1f, fill = false),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = titleStyle,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -342,23 +347,24 @@ private fun NoteCard(note: Note, styles: Markdown.Styles, onClick: () -> Unit, m
                 return@Column
             }
             if (note.title.isNotBlank()) {
-                Text(note.title.trim(), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(note.title.trim(), style = titleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             val items = note.items
             if (items == null) {
                 if (note.body.isNotBlank()) {
                     Text(
-                        Markdown.preview(note.body.trim(), styles),
+                        // Blank lines between paragraphs would only spend the card's few lines.
+                        Markdown.preview(note.body.trim().replace(BLANK_LINES, "\n"), styles),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
-                        maxLines = 10,
+                        maxLines = MAX_LINES,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             } else {
                 val open = items.filter { !it.checked && it.text.isNotBlank() }
                 val ticked = items.count { it.checked && it.text.isNotBlank() }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     open.take(MAX_ITEMS).forEach { item ->
                         Row(horizontalArrangement = Arrangement.spacedBy(RangeSpace.s2)) {
                             // An empty box in the shape of the app's checkbox, small.
@@ -368,15 +374,15 @@ private fun NoteCard(note: Note, styles: Markdown.Styles, onClick: () -> Unit, m
                                     .size(14.dp)
                                     .border(1.5.dp, colors.onSurfaceVariant, RoundedCornerShape(4.dp)),
                             )
-                            Text(item.text, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(item.text, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (open.size > MAX_ITEMS) Text("…", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     if (ticked > 0) {
                         Text(
                             pluralStringResource(R.plurals.checklist_more_ticked, ticked, ticked),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.outline,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant,
                         )
                     }
                 }
@@ -386,5 +392,8 @@ private fun NoteCard(note: Note, styles: Markdown.Styles, onClick: () -> Unit, m
     }
 }
 
-/** Unticked items a card shows before cutting the list short. */
-private const val MAX_ITEMS = 8
+/** Unticked items a card shows before cutting the list short, and lines of text: so cards stay even. */
+private const val MAX_ITEMS = 6
+private const val MAX_LINES = 6
+
+private val BLANK_LINES = Regex("\n\\s*\n+")

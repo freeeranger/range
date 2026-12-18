@@ -100,12 +100,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -371,11 +371,11 @@ fun NoteScreen(
         containerColor = colors.background,
         topBar = {
             NoteTopBar(actions.back) {
-                // Edit turns into Done while writing, in the accent, as the way back to reading.
+                // Edit turns into Done while writing, as the way back to reading.
                 AnimatedContent(editing, transitionSpec = { RangeMotion.swap() }, label = "editDone") { writing ->
                     if (writing) {
                         IconButton(onClick = { editing = false }) {
-                            Icon(RangeIcons.Check, contentDescription = stringResource(R.string.note_done), tint = colors.primary)
+                            Icon(RangeIcons.Check, contentDescription = stringResource(R.string.note_done))
                         }
                     } else {
                         IconButton(onClick = { editing = true }) { Icon(RangeIcons.Edit, contentDescription = stringResource(R.string.note_edit)) }
@@ -480,7 +480,7 @@ fun NoteScreen(
                             Text(
                                 edited,
                                 modifier = Modifier.fillMaxWidth().padding(vertical = RangeSpace.s2),
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = colors.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
                             )
@@ -726,32 +726,34 @@ private fun Modifier.checklistRow(index: Int, count: Int, lifted: Boolean = fals
         }
 }
 
-/** "2 ticked items", folding the ticked card away and back. */
+/** "Ticked (2)", folding the ticked card away and back, as Tasks' Completed header does. */
 @Composable
 private fun TickedHeader(count: Int, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val rotation by animateFloatAsState(if (expanded) 180f else 0f, RangeMotion.slide(), label = "chevron")
-    val colors = MaterialTheme.colorScheme
+    val state = stringResource(if (expanded) R.string.state_expanded else R.string.state_collapsed)
     Row(
         modifier
             .padding(horizontal = RangeCardMargin)
-            .padding(top = RangeSpace.s4, bottom = RangeSpace.s1)
+            .padding(top = RangeSpace.s4)
             .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onToggle)
-            .heightIn(min = 44.dp)
-            .padding(horizontal = RangeSpace.s1 + 2.dp)
-            .semantics(mergeDescendants = true) { heading() },
+            .padding(horizontal = RangeSpace.s1 + 2.dp, vertical = RangeSpace.s2)
+            .semantics(mergeDescendants = true) {
+                heading()
+                stateDescription = state
+            },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            pluralStringResource(R.plurals.checklist_ticked, count, count),
+            stringResource(R.string.checklist_ticked_section, count),
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = colors.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Icon(
             RangeIcons.ExpandMore,
             contentDescription = null,
-            tint = colors.onSurfaceVariant,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = rotation },
         )
     }

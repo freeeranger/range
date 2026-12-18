@@ -7,7 +7,6 @@ import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -85,8 +84,9 @@ fun ImageScreen(name: String, onBack: () -> Unit) {
             NoteImage(
                 name,
                 width,
+                // The whole page, so Fit grows a small picture to the screen's width.
                 Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
