@@ -61,3 +61,5 @@ content_copy
 expand_less
 keyboard
 currency_exchange
+system_update
+download

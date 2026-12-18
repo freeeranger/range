@@ -30,4 +30,30 @@
     <string name="range_backup_saved">Säkerhetskopian är sparad</string>
     <string name="range_backup_restored">Säkerhetskopian är återställd</string>
     <string name="range_drag">Dra för att flytta</string>
+
+    <string name="range_updates">Uppdateringar</string>
+    <string name="range_updates_channel">Uppdateringskanal</string>
+    <string name="range_updates_off">Av</string>
+    <string name="range_updates_stable">Stabil</string>
+    <string name="range_updates_nightly">Nattlig</string>
+    <string name="range_updates_nightly_hint">Nattlig: byggs från varje ändring, så räkna med skavanker</string>
+    <string name="range_updates_install">Installera uppdateringar</string>
+    <string name="range_updates_ask">Fråga först</string>
+    <string name="range_updates_automatic">Automatiskt</string>
+    <string name="range_updates_check">Sök</string>
+    <string name="range_updates_update">Uppdatera</string>
+    <string name="range_updates_checking">Söker…</string>
+    <string name="range_updates_up_to_date">Senaste versionen</string>
+    <string name="range_updates_ready">%1$s är klar att installera</string>
+    <string name="range_updates_downloading">Laddar ner %1$s… %2$d %%</string>
+    <string name="range_updates_installing">Installerar…</string>
+    <string name="range_updates_ahead">Nyare än %1$s, den senaste stabila. Uppdateringar fortsätter när en version går förbi den.</string>
+    <string name="range_updates_failed">Kunde inte nå GitHub. Försöker igen senare.</string>
+    <string name="range_updates_notification_channel">Uppdateringar</string>
+    <string name="range_updates_notification_ready">%1$s %2$s finns</string>
+    <string name="range_updates_notification_confirm">Tryck för att slutföra uppdateringen av %1$s</string>
+    <string name="range_updates_dialog_title">Uppdaterar %1$s</string>
+    <string name="range_updates_dialog_failed">Kunde inte uppdatera. Försök igen från Inställningar.</string>
+    <string name="range_updates_hide">Dölj</string>
+    <string name="range_updates_close">Stäng</string>
 </resources>

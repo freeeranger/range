@@ -22,6 +22,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
@@ -54,6 +55,13 @@ import dev.freeranger.range.ui.R
 import dev.freeranger.range.ui.components.RangeSectionHeader
 import dev.freeranger.range.ui.icons.RangeIcons
 import dev.freeranger.range.ui.theme.RangeSpace
+import dev.freeranger.range.ui.update.RangeUpdatesUi
+import dev.freeranger.range.ui.update.UpdateChannel
+import dev.freeranger.range.ui.update.UpdateInstall
+import dev.freeranger.range.ui.update.UpdateStatus
+import dev.freeranger.range.ui.update.isBusy
+import dev.freeranger.range.ui.update.rememberRangeUpdates
+import dev.freeranger.range.ui.update.text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -118,8 +126,9 @@ fun RangeSwitchRow(
 }
 
 /**
- * The settings every Range app shares: appearance, language and About. Pass app-specific rows
- * as [content]; they appear above the shared ones, followed by Backup if the app has a [backup].
+ * The settings every Range app shares: appearance, updates, language and About. Pass
+ * app-specific rows as [content]; they appear above the shared ones, followed by Backup if the
+ * app has a [backup]. [updates] is filled in by builds that update themselves.
  */
 @Composable
 fun RangeSettingsScreen(
@@ -128,6 +137,7 @@ fun RangeSettingsScreen(
     onBack: () -> Unit,
     onOpenAbout: () -> Unit,
     backup: RangeBackup? = null,
+    updates: RangeUpdatesUi? = rememberRangeUpdates(),
     content: LazyListScope.() -> Unit = {},
 ) {
     val backupActions = rememberBackupActions(backup)
@@ -183,6 +193,7 @@ fun RangeSettingsScreen(
                 onCheckedChange = { onAppearanceChange(appearance.copy(pureBlack = it)) },
             )
         }
+        if (updates != null) updatesSection(updates, onChoose = { choosing = it })
         item { RangeSectionHeader(strings.general) }
         if (RangeLanguages.canChoose) {
             item { RangeSettingRow(RangeIcons.Translate, strings.language, value = languageName, onClick = { choosing = Choice.Language }) }
@@ -212,11 +223,83 @@ fun RangeSettingsScreen(
             },
             onDismiss = { choosing = null },
         )
+        Choice.Channel -> if (updates != null) {
+            RangeChoiceDialog(
+                title = stringResource(R.string.range_updates_channel),
+                options = UpdateChannel.entries.map { it to it.label() },
+                selected = updates.channel,
+                onSelect = {
+                    choosing = null
+                    updates.onChannelChange(it)
+                },
+                onDismiss = { choosing = null },
+            )
+        }
+        Choice.Install -> if (updates != null) {
+            RangeChoiceDialog(
+                title = stringResource(R.string.range_updates_install),
+                options = UpdateInstall.entries.map { it to it.label() },
+                selected = updates.install,
+                onSelect = {
+                    choosing = null
+                    updates.onInstallChange(it)
+                },
+                onDismiss = { choosing = null },
+            )
+        }
         null -> Unit
     }
 }
 
-private enum class Choice { Theme, Language }
+private enum class Choice { Theme, Language, Channel, Install }
+
+/** Which channel, whether to ask before installing, and the installed version with what the updater is doing. */
+private fun LazyListScope.updatesSection(updates: RangeUpdatesUi, onChoose: (Choice) -> Unit) {
+    item { RangeSectionHeader(stringResource(R.string.range_updates)) }
+    item {
+        val value = if (updates.channel == UpdateChannel.Nightly) stringResource(R.string.range_updates_nightly_hint) else updates.channel.label()
+        RangeSettingRow(RangeIcons.SystemUpdate, stringResource(R.string.range_updates_channel), value = value, onClick = { onChoose(Choice.Channel) })
+    }
+    if (updates.channel != UpdateChannel.Off) {
+        item {
+            RangeSettingRow(RangeIcons.Download, stringResource(R.string.range_updates_install), value = updates.install.label(), onClick = { onChoose(Choice.Install) })
+        }
+    }
+    item {
+        val status = updates.status.text()
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.range_version, updates.version)) },
+            supportingContent = status?.let { { Text(it) } },
+            leadingContent = { Icon(RangeIcons.Info, contentDescription = null) },
+            trailingContent = when {
+                updates.channel == UpdateChannel.Off -> null
+                updates.status is UpdateStatus.Available -> {
+                    { FilledTonalButton(onClick = updates.onUpdate) { Text(stringResource(R.string.range_updates_update)) } }
+                }
+                else -> {
+                    { TextButton(onClick = updates.onCheck, enabled = !updates.status.isBusy) { Text(stringResource(R.string.range_updates_check)) } }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun UpdateChannel.label(): String = stringResource(
+    when (this) {
+        UpdateChannel.Off -> R.string.range_updates_off
+        UpdateChannel.Stable -> R.string.range_updates_stable
+        UpdateChannel.Nightly -> R.string.range_updates_nightly
+    },
+)
+
+@Composable
+private fun UpdateInstall.label(): String = stringResource(
+    when (this) {
+        UpdateInstall.Ask -> R.string.range_updates_ask
+        UpdateInstall.Automatic -> R.string.range_updates_automatic
+    },
+)
 
 private class SettingsStrings(
     val appearance: String,

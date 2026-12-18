@@ -31,4 +31,30 @@
     <string name="range_backup_saved">Backup saved</string>
     <string name="range_backup_restored">Backup restored</string>
     <string name="range_drag">Drag to reorder</string>
+
+    <string name="range_updates">Updates</string>
+    <string name="range_updates_channel">Update channel</string>
+    <string name="range_updates_off">Off</string>
+    <string name="range_updates_stable">Stable</string>
+    <string name="range_updates_nightly">Nightly</string>
+    <string name="range_updates_nightly_hint">Nightly: built from every change, so expect rough edges</string>
+    <string name="range_updates_install">Install updates</string>
+    <string name="range_updates_ask">Ask first</string>
+    <string name="range_updates_automatic">Automatically</string>
+    <string name="range_updates_check">Check</string>
+    <string name="range_updates_update">Update</string>
+    <string name="range_updates_checking">Checking…</string>
+    <string name="range_updates_up_to_date">Up to date</string>
+    <string name="range_updates_ready">%1$s is ready</string>
+    <string name="range_updates_downloading">Downloading %1$s… %2$d%%</string>
+    <string name="range_updates_installing">Installing…</string>
+    <string name="range_updates_ahead">Newer than %1$s, the latest stable. Updates resume once a release passes it.</string>
+    <string name="range_updates_failed">Couldn\'t reach GitHub. It\'ll try again later.</string>
+    <string name="range_updates_notification_channel">Updates</string>
+    <string name="range_updates_notification_ready">%1$s %2$s is ready</string>
+    <string name="range_updates_notification_confirm">Tap to finish updating %1$s</string>
+    <string name="range_updates_dialog_title">Updating %1$s</string>
+    <string name="range_updates_dialog_failed">Couldn\'t update. Try again from Settings.</string>
+    <string name="range_updates_hide">Hide</string>
+    <string name="range_updates_close">Close</string>
 </resources>
