@@ -229,8 +229,8 @@ fun TaskListScreen(
     if (adding) {
         NewTaskSheet(
             today = today,
-            // A new task can't be planned for a day that's already gone.
-            initialDate = day.takeIf { it > today },
+            // Added on another day's page, it's for that day: a gone day's can then be ticked off there.
+            initialDate = day.takeIf { it != today },
             onSave = actions.add,
             onDismiss = { adding = false },
             autoFocus = !initiallyAdding,

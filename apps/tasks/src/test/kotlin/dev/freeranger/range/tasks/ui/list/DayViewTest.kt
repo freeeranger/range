@@ -91,6 +91,25 @@ class DayViewTest {
     }
 
     @Test
+    fun `a repeat started before it was made has its earlier days to tick off`() {
+        val monday = friday.minusDays(4)
+        // Added on Friday for every day since Monday, to catch up on the week.
+        val added = Task(id = 8, title = "Stretch", createdAt = instant(friday.atTime(20, 0)), times = listOf(morning))
+            .withSchedule(Schedule(monday, listOf(morning), Repeat(anchor = monday)), friday.atTime(20, 0))
+        assertEquals(friday.plusDays(1), added.dueDate)
+        assertEquals(listOf(added), dayView(listOf(added), emptyList(), monday, friday.plusDays(1)).missed)
+        assertEquals(listOf(added), dayView(listOf(added), emptyList(), friday, friday.plusDays(1)).missed)
+        assertEquals(emptyList<Task>(), dayView(listOf(added), emptyList(), monday.minusDays(1), friday.plusDays(1)).missed)
+    }
+
+    @Test
+    fun `a one-off added for a gone day is missed there until ticked off`() {
+        val tuesday = friday.minusDays(3)
+        val added = Task(id = 9, title = "Call the bank", createdAt = instant(friday.atTime(9, 0))).withSchedule(Schedule(tuesday), friday.atTime(9, 0))
+        assertEquals(listOf(added), dayView(listOf(added), emptyList(), tuesday, friday).missed)
+    }
+
+    @Test
     fun `a task finished twice in a day is listed once, and not under Completed while still open`() {
         val twice = listOf(ticked(gym, friday.atTime(8, 0)), ticked(gym, friday.atTime(9, 0)))
         assertEquals(listOf(gym), dayView(listOf(gym), twice, friday, friday).completed)

@@ -222,7 +222,9 @@ fun Task.occursOn(day: LocalDate): Boolean = day in days(until = day)
 /**
  * Whether [day], already gone, was one of the task's days: a one-off task's due day while it's
  * still open, or a repeat's day from when the task was made up to the day it's on now (its last
- * day, once the series is over). Whether it was ticked off then is the history's to say.
+ * day, once the series is over). A repeat started before the day it was made, to catch up on what
+ * was done before it was added, counts from its start instead. Whether it was ticked off then is
+ * the history's to say.
  */
 fun Task.wasDueOn(day: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Boolean {
     val current = dueDate ?: return false
@@ -232,6 +234,7 @@ fun Task.wasDueOn(day: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Boolea
     // A task made in the evening for mornings starts the next day, as withSchedule has it.
     val created = createdAt.atZone(zone)
     val firstDay = created.toLocalDate()
+    if (repeat.anchor < firstDay) return true
     return day > firstDay || (day == firstDay && (times.isEmpty() || times.any { it > created.toLocalTime() }))
 }
 

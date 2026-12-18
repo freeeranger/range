@@ -130,6 +130,18 @@ class TaskRepositoryTest {
     }
 
     @Test
+    fun `a repeat started in the past can have its gone days ticked off`() = runTest {
+        now = friday.atTime(12, 0)
+        val monday = friday.minusDays(4)
+        val id = repository.add("Stretch", schedule = Schedule(monday, emptyList(), Repeat(anchor = monday)))
+        assertEquals(friday, repository.get(id)!!.dueDate)
+        assertNotNull(repository.backfill(id, monday))
+        assertNotNull(repository.backfill(id, monday.plusDays(2)))
+        repository.check(id)
+        assertEquals(listOf(monday, monday.plusDays(2), friday), repository.completions.first().map { it.day }.sorted())
+    }
+
+    @Test
     fun `an end already behind a repeat can end it now, keeping its history`() = runTest {
         val id = repository.add("Stretch", schedule = Schedule(friday, emptyList(), Repeat(anchor = friday)))
         repeat(3) { day ->
