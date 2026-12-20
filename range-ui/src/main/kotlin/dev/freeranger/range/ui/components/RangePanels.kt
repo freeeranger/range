@@ -240,6 +240,8 @@ fun RangeFloatingButton(icon: ImageVector, text: String, onClick: () -> Unit, mo
             .height(56.dp)
             .animateContentSize(RangeMotion.slide())
             .padding(horizontal = 16.dp),
+        // Centred when it's given more width than it needs, as beside a tab bar.
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(24.dp))
@@ -254,6 +256,8 @@ fun RangeFloatingButton(icon: ImageVector, text: String, onClick: () -> Unit, mo
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.onPrimary,
                 maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
