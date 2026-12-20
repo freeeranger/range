@@ -12,9 +12,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DropdownMenu
@@ -26,7 +26,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,7 +33,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,7 +44,6 @@ import dev.freeranger.range.lift.R
 import dev.freeranger.range.lift.ui.common.LiftPageHeader
 import dev.freeranger.range.lift.ui.common.LiftTab
 import dev.freeranger.range.lift.ui.common.LiftTabBar
-import dev.freeranger.range.lift.ui.common.rememberFoldOnScroll
 import dev.freeranger.range.lift.ui.common.rememberLiftFormat
 import dev.freeranger.range.lift.ui.common.rememberNow
 import dev.freeranger.range.lift.ui.exercise.ExerciseList
@@ -105,6 +104,9 @@ data class HomeActions(
     val openSettings: () -> Unit = {},
 )
 
+/** How far the page fades out under the floating tabs: the bar, its margin and a little more. */
+private val BottomBarHeight = 104.dp
+
 enum class HomeTab { Workouts, Home, Exercises }
 
 /**
@@ -143,8 +145,6 @@ fun HomeScreen(
     var pickingDate by rememberSaveable { mutableStateOf(false) }
     var starting by rememberSaveable { mutableStateOf(initiallyStarting) }
     val log = tab == HomeTab.Workouts
-    val fold = rememberFoldOnScroll()
-    LaunchedEffect(tab, range) { fold.expanded = true }
 
     BackHandler(enabled = log && picked != null) { picked = null }
 
@@ -168,7 +168,7 @@ fun HomeScreen(
     Surface(modifier.fillMaxSize(), color = colors.background) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize().nestedScroll(fold.connection)) {
+                Column(Modifier.fillMaxSize()) {
                     LiftPageHeader(title, subtitle = subtitle) {
                         if (log && range != HistoryRange.All) {
                             val away = period?.let { it.start(day) != it.start(today) } ?: (day != today)
@@ -267,7 +267,17 @@ fun HomeScreen(
                         }
                     }
                 }
-                // The tabs and the tab's main action float together at the bottom, within thumb reach.
+                // The page fades out under the tabs and the tab's main action, which float together at
+                // the bottom within thumb reach, so what scrolls under them doesn't clash with them.
+                val page = colors.background
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .drawBehind { drawRect(Brush.verticalGradient(0f to page.copy(alpha = 0f), 0.45f to page, 1f to page)) }
+                        .navigationBarsPadding()
+                        .height(BottomBarHeight),
+                )
                 Row(
                     Modifier
                         .align(Alignment.BottomCenter)
@@ -287,17 +297,16 @@ fun HomeScreen(
                         selected = tab.ordinal,
                         onSelect = { tab = HomeTab.entries[it] },
                     )
-                    Spacer(Modifier.weight(1f))
-                    AnimatedContent(tab == HomeTab.Exercises, transitionSpec = { RangeMotion.swap() }, contentAlignment = Alignment.CenterEnd, label = "homeButton") { exercises ->
+                    AnimatedContent(tab == HomeTab.Exercises, Modifier.weight(1f), transitionSpec = { RangeMotion.swap() }, label = "homeButton") { exercises ->
                         if (exercises) {
-                            RangeFloatingButton(RangeIcons.Add, stringResource(R.string.exercise_new), onClick = actions.newExercise, expanded = fold.expanded)
+                            RangeFloatingButton(RangeIcons.Add, stringResource(R.string.exercise_new), onClick = actions.newExercise, modifier = Modifier.fillMaxWidth())
                         } else {
                             val inProgress = state.inProgress
                             RangeFloatingButton(
                                 if (inProgress != null) RangeIcons.PlayArrow else RangeIcons.FitnessCenter,
                                 stringResource(if (inProgress != null) R.string.workout_continue else R.string.workout_start),
                                 onClick = { inProgress?.let { actions.openWorkout(it.workout.id) } ?: run { starting = true } },
-                                expanded = fold.expanded,
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }

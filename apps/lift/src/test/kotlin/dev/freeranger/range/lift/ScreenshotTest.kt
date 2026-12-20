@@ -226,6 +226,11 @@ class ScreenshotTest {
     @Config(qualifiers = "sv-rSE-$PHONE")
     fun homeSwedish() = capture { HomeScreen(dashboard, now, HomeActions()) }
 
+    /** Larger text, as many phones have it: the button beside the tabs keeps its words. */
+    @Test
+    @Config(qualifiers = "sv-rSE-$PHONE", fontScale = 1.3f)
+    fun homeSwedishLargeText() = capture { HomeScreen(dashboard, now, HomeActions()) }
+
     @Test
     @Config(qualifiers = "+notnight")
     fun homeLight() = capture(RangeAppearance(theme = ThemeMode.Light, dynamicColor = false)) { HomeScreen(dashboard, now, HomeActions()) }
