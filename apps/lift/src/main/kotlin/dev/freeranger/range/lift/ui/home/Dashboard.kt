@@ -44,16 +44,24 @@ import dev.freeranger.range.lift.ui.common.Stat
 import dev.freeranger.range.lift.ui.common.StatsCard
 import dev.freeranger.range.lift.ui.common.animated
 import dev.freeranger.range.lift.ui.common.liftCard
+import dev.freeranger.range.ui.components.RangeCard
+import dev.freeranger.range.ui.components.RangeCardDivider
 import dev.freeranger.range.ui.components.RangeColumnChart
+import dev.freeranger.range.ui.components.RangePropertyRow
+import dev.freeranger.range.ui.icons.RangeIcons
 import dev.freeranger.range.ui.components.RangeSectionHeader
 import dev.freeranger.range.ui.theme.RangeMotion
 import dev.freeranger.range.ui.theme.RangeMotion.rollBy
 import dev.freeranger.range.ui.theme.RangeSpace
 import java.time.Instant
+import java.time.LocalDate
 
-/** Where the app opens: this week's totals and sets per muscle, and how often workouts have happened week by week. */
+/**
+ * Where the app opens: this week's totals, the places Lift keeps, then sets per muscle and how
+ * often workouts have happened week by week.
+ */
 @Composable
-fun Dashboard(state: HomeState, now: Instant, format: LiftFormat, contentPadding: PaddingValues) {
+fun Dashboard(state: HomeState, now: Instant, format: LiftFormat, actions: HomeActions, contentPadding: PaddingValues) {
     val today = now.atZone(format.zone).toLocalDate()
     val week = remember(state.logs, today, format) { weekTotals(state.logs, today, format.firstDayOfWeek, format.zone) }
     val weeks = remember(state.logs, today, format) { weeklyWorkouts(state.logs, today, format.firstDayOfWeek, format.zone) }
@@ -70,12 +78,34 @@ fun Dashboard(state: HomeState, now: Instant, format: LiftFormat, contentPadding
                 modifier = animated().padding(top = RangeSpace.s2),
             )
         }
+        item(key = "places") { PlacesCard(state, today, format, actions, animated().padding(top = RangeSpace.s4)) }
         if (state.history.isNotEmpty()) {
             item(key = "muscles") { MuscleSetsCard(muscles, format, animated()) }
             item(key = "frequency") { FrequencyCard(weeks, format, animated()) }
         }
     }
 }
+
+/**
+ * The pages a step away, as rows of a card: the workout log with the day of the last one, the
+ * exercise library and templates with how many there are, and the tools.
+ */
+@Composable
+private fun PlacesCard(state: HomeState, today: LocalDate, format: LiftFormat, actions: HomeActions, modifier: Modifier = Modifier) {
+    val last = state.history.maxOfOrNull { it.workout.startedAt }
+    RangeCard(modifier) {
+        RangePropertyRow(RangeIcons.History, stringResource(R.string.tab_workouts), last?.let { format.day(it, today) }.orEmpty(), onClick = actions.openWorkouts)
+        RangeCardDivider(PlacesDividerInset)
+        RangePropertyRow(RangeIcons.FitnessCenter, stringResource(R.string.tab_exercises), state.exercises.count { !it.archived }.toString(), onClick = actions.openExercises)
+        RangeCardDivider(PlacesDividerInset)
+        RangePropertyRow(RangeIcons.Bookmarks, stringResource(R.string.home_templates), state.templates.size.toString(), onClick = { actions.openTemplates(false) })
+        RangeCardDivider(PlacesDividerInset)
+        RangePropertyRow(RangeIcons.Handyman, stringResource(R.string.tools_title), "", onClick = actions.openTools)
+    }
+}
+
+/** Lines the hairlines up with the rows' text, past their 22dp icons. */
+private val PlacesDividerInset = RangeSpace.s4 + 22.dp + 14.dp
 
 /** This week's sets for each muscle, every one listed so the ones left out show too. */
 @Composable

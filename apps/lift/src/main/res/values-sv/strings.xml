@@ -14,7 +14,6 @@
     <!-- Home -->
     <string name="tab_workouts">Pass</string>
     <string name="tab_exercises">Övningar</string>
-    <string name="tab_home">Hem</string>
     <string name="home_this_week">Den här veckan</string>
     <string name="workout_start">Starta pass</string>
     <string name="workout_continue">Fortsätt passet</string>
