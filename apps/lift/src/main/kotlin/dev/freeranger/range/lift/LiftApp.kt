@@ -14,9 +14,7 @@ import dev.freeranger.range.lift.data.PickTarget
 import dev.freeranger.range.lift.ui.exercise.ExerciseDetailRoute
 import dev.freeranger.range.lift.ui.exercise.ExerciseEditRoute
 import dev.freeranger.range.lift.ui.exercise.ExercisePickerRoute
-import dev.freeranger.range.lift.ui.exercise.ExercisesRoute
 import dev.freeranger.range.lift.ui.home.HomeRoute
-import dev.freeranger.range.lift.ui.home.WorkoutsRoute
 import dev.freeranger.range.lift.ui.settings.LiftSettingsRoute
 import dev.freeranger.range.lift.ui.template.TemplateRoute
 import dev.freeranger.range.lift.ui.tools.RepMaxScreen
@@ -37,14 +35,6 @@ val LocalAppContainer = staticCompositionLocalOf<AppContainer> { error("No AppCo
 
 @Serializable
 data object HomeKey : NavKey
-
-/** The workout log. */
-@Serializable
-data object WorkoutsKey : NavKey
-
-/** The exercise library. */
-@Serializable
-data object ExercisesKey : NavKey
 
 @Serializable
 data class WorkoutKey(val id: Long) : NavKey
@@ -121,18 +111,12 @@ fun LiftApp(openWorkout: Long? = null, onOpened: () -> Unit = {}) {
             entry<HomeKey> {
                 HomeRoute(
                     onOpenWorkout = openWorkout,
-                    onOpenWorkouts = { backStack.add(WorkoutsKey) },
-                    onOpenExercises = { backStack.add(ExercisesKey) },
                     onOpenTemplates = { backStack.add(TemplatesKey(creating = it)) },
                     onOpenTools = { backStack.add(ToolsKey) },
+                    onOpenExercise = openExercise,
+                    onNewExercise = { backStack.add(ExerciseEditKey()) },
                     onOpenSettings = { backStack.add(SettingsKey) },
                 )
-            }
-            entry<WorkoutsKey> {
-                WorkoutsRoute(onBack = back, onOpenWorkout = openWorkout)
-            }
-            entry<ExercisesKey> {
-                ExercisesRoute(onBack = back, onOpen = openExercise, onNew = { backStack.add(ExerciseEditKey()) })
             }
             entry<WorkoutKey> { key ->
                 WorkoutRoute(

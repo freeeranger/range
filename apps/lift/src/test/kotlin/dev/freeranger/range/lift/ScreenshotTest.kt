@@ -36,11 +36,10 @@ import dev.freeranger.range.lift.ui.exercise.ExercisePickerScreen
 import dev.freeranger.range.lift.ui.exercise.PickerState
 import dev.freeranger.range.lift.ui.exercise.Session
 import dev.freeranger.range.lift.ui.home.HistoryRange
-import dev.freeranger.range.lift.ui.exercise.ExercisesScreen
 import dev.freeranger.range.lift.ui.home.HomeActions
 import dev.freeranger.range.lift.ui.home.HomeScreen
 import dev.freeranger.range.lift.ui.home.HomeState
-import dev.freeranger.range.lift.ui.home.WorkoutsScreen
+import dev.freeranger.range.lift.ui.home.HomeTab
 import dev.freeranger.range.lift.ui.settings.LiftSettingsScreen
 import dev.freeranger.range.lift.ui.tools.RepMaxScreen
 import dev.freeranger.range.lift.ui.tools.ToolsScreen
@@ -233,27 +232,27 @@ class ScreenshotTest {
 
 
     @Test
-    fun workouts() = capture { WorkoutsScreen(home, now, {}, HomeActions()) }
+    fun workouts() = capture { HomeScreen(home, now, HomeActions(), initialTab = HomeTab.Workouts) }
 
     @Test
-    fun workoutsRestDay() = capture { WorkoutsScreen(home, now, {}, HomeActions(), initialDay = friday.minusDays(2)) }
-
-    @Test
-    @Config(qualifiers = "sv-rSE-$PHONE")
-    fun workoutsSwedish() = capture { WorkoutsScreen(home, now, {}, HomeActions()) }
-
-    @Test
-    fun workoutsWeek() = capture { WorkoutsScreen(home, now, {}, HomeActions(), initialRange = HistoryRange.Week) }
-
-    @Test
-    fun workoutsMonth() = capture { WorkoutsScreen(dashboard, now, {}, HomeActions(), initialRange = HistoryRange.Month) }
+    fun workoutsRestDay() = capture { HomeScreen(home, now, HomeActions(), initialTab = HomeTab.Workouts, initialDay = friday.minusDays(2)) }
 
     @Test
     @Config(qualifiers = "sv-rSE-$PHONE")
-    fun workoutsMonthSwedish() = capture { WorkoutsScreen(dashboard, now, {}, HomeActions(), initialRange = HistoryRange.Month) }
+    fun workoutsSwedish() = capture { HomeScreen(home, now, HomeActions(), initialTab = HomeTab.Workouts) }
 
     @Test
-    fun workoutsAll() = capture { WorkoutsScreen(dashboard, now, {}, HomeActions(), initialRange = HistoryRange.All) }
+    fun workoutsWeek() = capture { HomeScreen(home, now, HomeActions(), initialTab = HomeTab.Workouts, initialRange = HistoryRange.Week) }
+
+    @Test
+    fun workoutsMonth() = capture { HomeScreen(dashboard, now, HomeActions(), initialTab = HomeTab.Workouts, initialRange = HistoryRange.Month) }
+
+    @Test
+    @Config(qualifiers = "sv-rSE-$PHONE")
+    fun workoutsMonthSwedish() = capture { HomeScreen(dashboard, now, HomeActions(), initialTab = HomeTab.Workouts, initialRange = HistoryRange.Month) }
+
+    @Test
+    fun workoutsAll() = capture { HomeScreen(dashboard, now, HomeActions(), initialTab = HomeTab.Workouts, initialRange = HistoryRange.All) }
 
     @Test
     fun homeBusy() = capture { HomeScreen(dashboard.copy(logs = listOf(active) + progress), now, HomeActions()) }
@@ -323,7 +322,7 @@ class ScreenshotTest {
     }
 
     @Test
-    fun exercisesEmpty() = capture { ExercisesScreen(HomeState(loaded = true), {}, {}, {}) }
+    fun exercisesEmpty() = capture { HomeScreen(HomeState(loaded = true), now, HomeActions(), initialTab = HomeTab.Exercises) }
 
     @Test
     fun tools() = capture { ToolsScreen(onBack = {}, onOpenRepMax = {}) }
@@ -342,11 +341,11 @@ class ScreenshotTest {
     fun homeEmpty() = capture { HomeScreen(HomeState(exercises = exercises, loaded = true), now, HomeActions()) }
 
     @Test
-    fun exercises() = capture { ExercisesScreen(home, {}, {}, {}) }
+    fun exercises() = capture { HomeScreen(home, now, HomeActions(), initialTab = HomeTab.Exercises) }
 
     @Test
     @Config(qualifiers = "sv-rSE-$PHONE")
-    fun exercisesSwedish() = capture { ExercisesScreen(home, {}, {}, {}) }
+    fun exercisesSwedish() = capture { HomeScreen(home, now, HomeActions(), initialTab = HomeTab.Exercises) }
 
     @Test
     fun newExercise() = capture { ExerciseEditScreen(exercise = null, onSave = {}, onCancel = {}, autoFocus = false) }

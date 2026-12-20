@@ -2,14 +2,18 @@ package dev.freeranger.range.lift.ui.common
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -17,10 +21,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,12 +38,13 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -45,6 +54,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,7 +67,7 @@ import dev.freeranger.range.ui.theme.RangeSpace
 
 /*
  * Lift's pieces of Range's panel language that range-ui has no shared version of yet: the large
- * page title under a row of icon buttons, a card row that adds something, and the
+ * page title under a row of icon buttons, the tab bar, a card row that adds something, and the
  * motion helpers its lists share.
  */
 
@@ -130,6 +140,55 @@ fun LiftTopBar(onBack: () -> Unit, backIcon: ImageVector = RangeIcons.ArrowBack,
         navigationIcon = { IconButton(onClick = onBack) { Icon(backIcon, contentDescription = backDescription) } },
         actions = actions,
     )
+}
+
+/** One of the tab bar's destinations. */
+data class LiftTab(val icon: ImageVector, val label: String)
+
+/**
+ * The navigation between Lift's three tabs, floating at the bottom like a design tool's toolbar:
+ * a raised grey pill of icons with a hairline edge, the chosen one in the accent on a thumb that
+ * slides between them, as in [dev.freeranger.range.ui.components.RangeSegmentedControl]. It sits
+ * beside the screen's floating button and matches its height and corners.
+ */
+@Composable
+fun LiftTabBar(tabs: List<LiftTab>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    val thumb = RoundedCornerShape(12.dp)
+    val cell = 52.dp
+    val x by animateDpAsState(cell * selected, RangeMotion.slide(), label = "tabThumb")
+    Box(
+        modifier
+            .shadow(10.dp, shape)
+            .clip(shape)
+            .background(colors.surfaceContainerHigh)
+            .border(1.dp, colors.outlineVariant, shape)
+            .padding(4.dp),
+    ) {
+        Box(
+            Modifier
+                .offset(x = x)
+                .size(cell, 48.dp)
+                .background(colors.secondaryContainer, thumb),
+        )
+        Row(Modifier.selectableGroup()) {
+            tabs.forEachIndexed { index, tab ->
+                val on = index == selected
+                val tint by animateColorAsState(if (on) colors.primary else colors.onSurfaceVariant, RangeMotion.fade(), label = "tabTint")
+                Box(
+                    Modifier
+                        .size(cell, 48.dp)
+                        .clip(thumb)
+                        .selectable(selected = on, role = Role.Tab, onClick = { onSelect(index) })
+                        .semantics { contentDescription = tab.label },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+                }
+            }
+        }
+    }
 }
 
 /**
