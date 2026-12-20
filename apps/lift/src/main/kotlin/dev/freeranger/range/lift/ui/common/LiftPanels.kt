@@ -151,12 +151,18 @@ data class LiftTab(val icon: ImageVector, val label: String)
  * slides between them, as in [dev.freeranger.range.ui.components.RangeSegmentedControl]. It sits
  * beside the screen's floating button and matches its height and corners.
  */
+/** One tab's width in [LiftTabBar]; the bar is that per tab plus its 4dp inset on each side. */
+val LiftTabCell = 48.dp
+
+/** How wide [LiftTabBar] is with [tabs] tabs, for laying things out beside it. */
+fun liftTabBarWidth(tabs: Int) = LiftTabCell * tabs + 8.dp
+
 @Composable
 fun LiftTabBar(tabs: List<LiftTab>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
     val thumb = RoundedCornerShape(12.dp)
-    val cell = 52.dp
+    val cell = LiftTabCell
     val x by animateDpAsState(cell * selected, RangeMotion.slide(), label = "tabThumb")
     Box(
         modifier

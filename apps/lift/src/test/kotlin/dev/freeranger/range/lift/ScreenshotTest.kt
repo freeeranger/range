@@ -231,6 +231,16 @@ class ScreenshotTest {
     @Config(qualifiers = "sv-rSE-$PHONE", fontScale = 1.3f)
     fun homeSwedishLargeText() = capture { HomeScreen(dashboard, now, HomeActions()) }
 
+    /** A narrower phone, as with a larger display size: the start button's words still fit beside the tabs. */
+    @Test
+    @Config(qualifiers = "sv-rSE-w366dp-h800dp-night-xxhdpi")
+    fun homeNarrow() = capture { HomeScreen(dashboard, now, HomeActions()) }
+
+    /** Narrow with large text: words that don't fit leave the button as its icon, never cut off. */
+    @Test
+    @Config(qualifiers = "sv-rSE-w360dp-h800dp-night-xxhdpi", fontScale = 1.3f)
+    fun homeNarrowLargeText() = capture { HomeScreen(dashboard.copy(logs = listOf(active) + progress), now, HomeActions()) }
+
     @Test
     @Config(qualifiers = "+notnight")
     fun homeLight() = capture(RangeAppearance(theme = ThemeMode.Light, dynamicColor = false)) { HomeScreen(dashboard, now, HomeActions()) }

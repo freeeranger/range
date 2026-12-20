@@ -9,9 +9,11 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,7 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -44,6 +48,7 @@ import dev.freeranger.range.lift.R
 import dev.freeranger.range.lift.ui.common.LiftPageHeader
 import dev.freeranger.range.lift.ui.common.LiftTab
 import dev.freeranger.range.lift.ui.common.LiftTabBar
+import dev.freeranger.range.lift.ui.common.liftTabBarWidth
 import dev.freeranger.range.lift.ui.common.rememberLiftFormat
 import dev.freeranger.range.lift.ui.common.rememberNow
 import dev.freeranger.range.lift.ui.exercise.ExerciseList
@@ -104,8 +109,14 @@ data class HomeActions(
     val openSettings: () -> Unit = {},
 )
 
-/** How far the page fades out under the floating tabs: the bar, its margin and a little more. */
-private val BottomBarHeight = 104.dp
+/** How far the page is covered under the floating tabs: the bar, its margin and a short fade above. */
+private val BottomBarHeight = 100.dp
+
+/** Where the fade above the floating tabs reaches the page's colour, as a share of [BottomBarHeight]. */
+private const val BottomFade = 0.28f
+
+/** A floating button's width besides its words: padding, icon and the gaps around the text. */
+private val FloatingButtonChrome = 16.dp + 24.dp + 8.dp + 6.dp + 16.dp + 4.dp
 
 enum class HomeTab { Workouts, Home, Exercises }
 
@@ -268,46 +279,75 @@ fun HomeScreen(
                     }
                 }
                 // The page fades out under the tabs and the tab's main action, which float together at
-                // the bottom within thumb reach, so what scrolls under them doesn't clash with them.
+                // the bottom within thumb reach, so what scrolls under them doesn't clash with them:
+                // a short fade above the bar, then the page's own colour behind it.
                 val page = colors.background
                 Box(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .drawBehind { drawRect(Brush.verticalGradient(0f to page.copy(alpha = 0f), 0.45f to page, 1f to page)) }
+                        .drawBehind { drawRect(Brush.verticalGradient(0f to page.copy(alpha = 0f), BottomFade to page, 1f to page)) }
                         .navigationBarsPadding()
                         .height(BottomBarHeight),
                 )
-                Row(
+                BoxWithConstraints(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(horizontal = RangeSpace.s4)
                         .padding(bottom = RangeSpace.s4),
-                    horizontalArrangement = Arrangement.spacedBy(RangeSpace.s2),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LiftTabBar(
-                        tabs = listOf(
-                            LiftTab(RangeIcons.History, stringResource(R.string.tab_workouts)),
-                            LiftTab(RangeIcons.Home, stringResource(R.string.tab_home)),
-                            LiftTab(RangeIcons.FitnessCenter, stringResource(R.string.tab_exercises)),
-                        ),
-                        selected = tab.ordinal,
-                        onSelect = { tab = HomeTab.entries[it] },
+                    val exercises = tab == HomeTab.Exercises
+                    val inProgress = state.inProgress
+                    val label = stringResource(
+                        when {
+                            exercises -> R.string.exercise_new
+                            inProgress != null -> R.string.workout_continue
+                            else -> R.string.workout_start
+                        },
                     )
-                    AnimatedContent(tab == HomeTab.Exercises, Modifier.weight(1f), transitionSpec = { RangeMotion.swap() }, label = "homeButton") { exercises ->
-                        if (exercises) {
-                            RangeFloatingButton(RangeIcons.Add, stringResource(R.string.exercise_new), onClick = actions.newExercise, modifier = Modifier.fillMaxWidth())
-                        } else {
-                            val inProgress = state.inProgress
-                            RangeFloatingButton(
-                                if (inProgress != null) RangeIcons.PlayArrow else RangeIcons.FitnessCenter,
-                                stringResource(if (inProgress != null) R.string.workout_continue else R.string.workout_start),
-                                onClick = { inProgress?.let { actions.openWorkout(it.workout.id) } ?: run { starting = true } },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                    // The button spells out its action when the words fit beside the tabs (with the
+                    // phone's text size and width), else it's just its icon: never a cut-off word.
+                    val measurer = rememberTextMeasurer()
+                    val style = MaterialTheme.typography.titleMedium
+                    val textWidth = with(LocalDensity.current) { measurer.measure(label, style, maxLines = 1, softWrap = false).size.width.toDp() }
+                    val room = maxWidth - liftTabBarWidth(HomeTab.entries.size) - RangeSpace.s2
+                    val spelled = textWidth + FloatingButtonChrome <= room
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(RangeSpace.s2),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LiftTabBar(
+                            tabs = listOf(
+                                LiftTab(RangeIcons.History, stringResource(R.string.tab_workouts)),
+                                LiftTab(RangeIcons.Home, stringResource(R.string.tab_home)),
+                                LiftTab(RangeIcons.FitnessCenter, stringResource(R.string.tab_exercises)),
+                            ),
+                            selected = tab.ordinal,
+                            onSelect = { tab = HomeTab.entries[it] },
+                        )
+                        if (!spelled) Spacer(Modifier.weight(1f))
+                        AnimatedContent(
+                            exercises,
+                            if (spelled) Modifier.weight(1f) else Modifier,
+                            transitionSpec = { RangeMotion.swap() },
+                            contentAlignment = Alignment.CenterEnd,
+                            label = "homeButton",
+                        ) { shown ->
+                            val width = if (spelled) Modifier.fillMaxWidth() else Modifier
+                            if (shown) {
+                                RangeFloatingButton(RangeIcons.Add, label, onClick = actions.newExercise, modifier = width, expanded = spelled)
+                            } else {
+                                RangeFloatingButton(
+                                    if (inProgress != null) RangeIcons.PlayArrow else RangeIcons.FitnessCenter,
+                                    label,
+                                    onClick = { inProgress?.let { actions.openWorkout(it.workout.id) } ?: run { starting = true } },
+                                    modifier = width,
+                                    expanded = spelled,
+                                )
+                            }
                         }
                     }
                 }
