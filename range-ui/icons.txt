@@ -59,6 +59,7 @@ play_arrow Play
 remove MinusSign
 remove_done TaskRemove01
 repeat Repeat
+restore_from_trash WasteRestore
 save FloppyDisk
 schedule Clock01
 search Search01
