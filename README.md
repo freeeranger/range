@@ -6,7 +6,7 @@ Range is a set of small Android apps that share one design and one UI library. T
 |---|---|---|
 | Range Tasks | One to-do list with repeating tasks, reminders and a week view | In development |
 | Range Lift | A workout log in the style of StrengthLog: log sets, see past workouts and personal bests | In development |
-| Range Notes | Notes and checklists in the style of Google Keep, with pins, search and light formatting | In development |
+| Range Notes | Notes and checklists in the style of Google Keep, with pins, search, light formatting and 30 days to restore deleted notes | In development |
 | Range Calculator | A keypad calculator whose history is a Numi-style sheet: words, names, units, currencies and dates | In development |
 
 Each app has its own accent on neutral greys, in light, dark and pure black (Material You is optional). The apps come in English and Swedish and need Android 12 or newer.
