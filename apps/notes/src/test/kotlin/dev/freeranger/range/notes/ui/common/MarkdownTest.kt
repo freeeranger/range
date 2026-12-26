@@ -1,5 +1,6 @@
 package dev.freeranger.range.notes.ui.common
 
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontStyle
@@ -57,30 +58,96 @@ class MarkdownTest {
     @Test
     fun `enter continues a bullet list, and ends it on an empty bullet`() {
         val old = value("- milk", 6)
-        val continued = Markdown.continueList(old, value("- milk\n", 7))
+        val continued = Markdown.typed(old, value("- milk\n", 7))
         assertEquals("- milk\n- ", continued.text)
         assertEquals(TextRange(9), continued.selection)
 
-        val ended = Markdown.continueList(continued, value("- milk\n- \n", 10))
+        val ended = Markdown.typed(continued, value("- milk\n- \n", 10))
         assertEquals("- milk\n", ended.text)
         assertEquals(TextRange(7), ended.selection)
 
         val plain = value("milk\n", 5)
-        assertEquals(plain, Markdown.continueList(value("milk", 4), plain))
+        assertEquals(plain, Markdown.typed(value("milk", 4), plain))
     }
 
     @Test
-    fun `web addresses become links in previews, without the punctuation after them`() {
-        val text = Markdown.preview("See https://example.com/a?b=1, or www.range.dev.", styles, links = true)
-        val links = text.getLinkAnnotations(0, text.length).map { (it.item as androidx.compose.ui.text.LinkAnnotation.Url).url to text.text.substring(it.start, it.end) }
-        assertEquals(listOf("https://example.com/a?b=1" to "https://example.com/a?b=1", "https://www.range.dev" to "www.range.dev"), links)
-        assertEquals(0, Markdown.preview("me@www.example.com", styles, links = true).getLinkAnnotations(0, 18).size)
+    fun `enter continues checkboxes unticked, and backspace after one takes it whole`() {
+        val continued = Markdown.typed(value("- [x] milk", 10), value("- [x] milk\n", 11))
+        assertEquals("- [x] milk\n- [ ] ", continued.text)
+        assertEquals(TextRange(17), continued.selection)
+
+        val ended = Markdown.typed(continued, value("- [x] milk\n- [ ] \n", 18))
+        assertEquals("- [x] milk\n", ended.text)
+
+        val unboxed = Markdown.typed(value("a\n- [ ] milk", 8), value("a\n- [ ]milk", 7))
+        assertEquals("a\nmilk", unboxed.text)
+        assertEquals(TextRange(2), unboxed.selection)
     }
 
     @Test
-    fun `previews drop the marks and draw bullets, while the editor keeps every character`() {
-        val text = "# Trip\n- **passport** and _tickets_\nsnake_case stays"
-        assertEquals("Trip\n• passport and tickets\nsnake_case stays", Markdown.preview(text, styles).text)
-        assertEquals(text, Markdown.highlight(text, styles).text)
+    fun `the cursor never stays inside a checkbox's marks`() {
+        val text = "a\n- [ ] milk"
+        assertEquals(TextRange(8), Markdown.typed(value(text, 0), value(text, 4)).selection)
+        // Going left from the words leaves for the line above.
+        assertEquals(TextRange(1), Markdown.typed(value(text, 8), value(text, 7)).selection)
+        assertEquals(TextRange(10), Markdown.typed(value(text, 0), value(text, 10)).selection)
+    }
+
+    @Test
+    fun `checkboxes go on lines and come off, ticked or not, and tick in place`() {
+        val boxed = Markdown.togglePrefix(value("milk\n- eggs", 0, 11), Markdown.BOX)
+        assertEquals("- [ ] milk\n- [ ] eggs", boxed.text)
+        val ticked = Markdown.toggleBox(boxed, 11)
+        assertEquals("- [ ] milk\n- [x] eggs", ticked.text)
+        assertEquals(boxed.selection, ticked.selection)
+        assertEquals(boxed.text, Markdown.toggleBox(ticked, 11).text)
+        assertEquals("milk\neggs", Markdown.togglePrefix(ticked, Markdown.BOX).text)
+        assertEquals(boxed, Markdown.toggleBox(boxed, 3))
+    }
+
+    @Test
+    fun `web addresses become links when read, without the punctuation after them`() {
+        fun links(text: String) = Markdown.blocks(text, styles).single().shown.text.let { shown ->
+            shown.getLinkAnnotations(0, shown.length).map { (it.item as LinkAnnotation.Url).url to shown.text.substring(it.start, it.end) }
+        }
+        assertEquals(
+            listOf("https://example.com/a?b=1" to "https://example.com/a?b=1", "https://www.range.dev" to "www.range.dev"),
+            links("See https://example.com/a?b=1, or www.range.dev."),
+        )
+        assertEquals(emptyList<Any>(), links("me@www.example.com"))
+    }
+
+    @Test
+    fun `reading drops the marks but knows where every character was typed`() {
+        val text = "# Trip\n\nBring **two** bags\n- _tickets_\n- [x] passport\nsnake_case stays\n\n"
+        val blocks = Markdown.blocks(text, styles)
+        assertEquals(listOf("Trip\n\nBring two bags", "tickets", "passport", "snake_case stays"), blocks.map { it.shown.text.text })
+        for (block in blocks) {
+            val shown = block.shown.text.text
+            shown.forEachIndexed { i, char -> assertEquals(char, text[block.shown.typedOffset(i)]) }
+            assertEquals(block.lines.last().end, block.shown.typedOffset(shown.length))
+        }
+    }
+
+    @Test
+    fun `the editor keeps every character but a tick's x, whose place is kept`() {
+        val text = "# Trip\n- **passport**\n- [ ] a\n- [x] b\n* [X] c"
+        val shown = Markdown.highlight(text, styles).text
+        assertEquals(text.length, shown.length)
+        assertEquals("# Trip\n- **passport**\n- [ ] a\n- [ ] b\n- [ ] c", shown)
+    }
+
+    @Test
+    fun `cards draw bullets and checkboxes, and start at what a search found`() {
+        val text = "# Trip\n\n- **passport**\n- [x] tickets\nBring the charger for the camera and the big lens, and two spare batteries"
+        assertEquals("Trip • passport ☑tickets Bring the charger", Markdown.preview(text, styles).text.take(42))
+
+        val found = Markdown.preview(text, styles.copy(found = SpanStyle(fontWeight = FontWeight.Black)), query = "PASS")
+        assertEquals("• passport", found.text.take(10))
+        assertEquals(listOf("pass"), found.spanStyles.filter { it.item.fontWeight == FontWeight.Black }.map { found.text.substring(it.start, it.end) })
+
+        // Far into a long line, it starts a few words before.
+        assertEquals("…and two spare batteries", Markdown.preview(text, styles, query = "batteries").text.let { "…" + it.substringAfter("lens, ") })
+        assertEquals('…', Markdown.preview(text, styles, query = "batteries").text.first())
     }
 }

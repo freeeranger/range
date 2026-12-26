@@ -53,4 +53,19 @@ class MigrationTest {
         }
         connection.close()
     }
+
+    @Test
+    fun `3 to 4 keeps every note, none of them deleted`() = runTest {
+        helper.createDatabase(3).apply {
+            execSQL("INSERT INTO notes (id, title, body, items, pinned, createdAt, editedAt, locked, secret, images) VALUES (1, 'Gotland', 'Ferry', NULL, 1, 0, 0, 0, NULL, '[\"sea.jpg\"]')")
+            close()
+        }
+        val connection = helper.runMigrationsAndValidate(4)
+        connection.prepare("SELECT title, body, images, deletedAt FROM notes").use {
+            assertTrue(it.step())
+            assertEquals(listOf("Gotland", "Ferry", "[\"sea.jpg\"]"), listOf(it.getText(0), it.getText(1), it.getText(2)))
+            assertTrue(it.isNull(3))
+        }
+        connection.close()
+    }
 }

@@ -84,7 +84,18 @@ class NoteViewModel(
 
     fun setChecked(itemId: Long, checked: Boolean) = editItems { items -> items.map { if (it.id == itemId) it.copy(checked = checked) else it } }
 
-    fun removeItem(itemId: Long) = editItems { items -> items.filterNot { it.id == itemId } }
+    /** Takes an item off and returns where it was, for Undo. */
+    fun removeItem(itemId: Long): Int {
+        val at = note?.items?.indexOfFirst { it.id == itemId } ?: -1
+        editItems { items -> items.filterNot { it.id == itemId } }
+        return at
+    }
+
+    fun restoreItem(item: ChecklistItem, at: Int) = editItems { items ->
+        // Its id may have gone to an item added since.
+        val back = if (items.none { it.id == item.id }) item else item.copy(id = nextItemId(items))
+        items.toMutableList().apply { add(at.coerceIn(0, size), back) }
+    }
 
     fun untickAll() = editItems { items -> items.map { it.copy(checked = false) } }
 
@@ -136,10 +147,10 @@ class NoteViewModel(
     fun togglePinned() {
         val current = note ?: return
         note = current.copy(pinned = !current.pinned)
-        appScope.launch { repository.setPinned(id, !current.pinned) }
+        appScope.launch { repository.setPinned(listOf(id), !current.pinned) }
     }
 
-    /** Turns text into a checklist, a line per item, or a checklist back into text. */
+    /** Turns text into a checklist, a line per item, or a checklist into text with a checkbox per item. */
     fun toggleChecklist() {
         val current = note ?: return
         var next = 0L

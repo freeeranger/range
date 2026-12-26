@@ -6,7 +6,7 @@ import java.time.Instant
 import java.util.Base64
 
 /**
- * Every note, as one file the user saves wherever they like and restores from. Kept apart from
+ * Every note, recently deleted ones too, as one file the user saves wherever they like and restores from. Kept apart from
  * the Room entity, so the file's shape only changes on purpose: [FORMAT] goes up when it does.
  * Locked notes are written with their content in the clear, as [Note.locked] notes to lock again.
  */
@@ -31,6 +31,7 @@ data class Backup(
                     editedAt = it.editedAt.toEpochMilli(),
                     locked = it.locked,
                     images = it.images,
+                    deletedAt = it.deletedAt?.toEpochMilli(),
                 )
             },
             images = images.map { (id, bytes) -> BackupFile.ImageRow(id, Base64.getEncoder().encodeToString(bytes)) },
@@ -41,8 +42,9 @@ data class Backup(
         /**
          * 2: notes can be locked. Their content is in the file as written, so restoring can lock them again.
          * 3: notes can have pictures, which the file carries whole.
+         * 4: deleted notes that can still be put back are in the file too, with when they were deleted.
          */
-        const val FORMAT = 3
+        const val FORMAT = 4
         private val json = Json { ignoreUnknownKeys = true }
 
         /** Reads a backup file, or returns null if it isn't one this version understands. */
@@ -61,6 +63,7 @@ data class Backup(
                         editedAt = Instant.ofEpochMilli(it.editedAt),
                         locked = it.locked,
                         images = it.images,
+                        deletedAt = it.deletedAt?.let(Instant::ofEpochMilli),
                     )
                 },
                 file.images.associate { it.id to Base64.getDecoder().decode(it.data) },
@@ -86,6 +89,8 @@ private data class BackupFile(val format: Int, val notes: List<NoteRow>, val ima
         val locked: Boolean = false,
         /** Ids of its pictures, in [BackupFile.images]. */
         val images: List<String> = emptyList(),
+        /** Null for a note that isn't deleted. */
+        val deletedAt: Long? = null,
     )
 
     /** A picture, as base64 JPEG. */

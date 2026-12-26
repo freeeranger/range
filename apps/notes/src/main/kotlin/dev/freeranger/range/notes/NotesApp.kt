@@ -14,6 +14,8 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import dev.freeranger.range.notes.ui.deleted.DeletedNoteRoute
+import dev.freeranger.range.notes.ui.deleted.DeletedNotesRoute
 import dev.freeranger.range.notes.ui.list.NoteListRoute
 import dev.freeranger.range.notes.ui.note.ImageScreen
 import dev.freeranger.range.notes.ui.note.NoteRoute
@@ -39,6 +41,13 @@ data class NoteKey(val id: Long, val isNew: Boolean = false) : NavKey
 /** One of a note's pictures, [name] being its file. */
 @Serializable
 data class ImageKey(val name: String) : NavKey
+
+/** Deleted notes that can still be put back. */
+@Serializable
+data object DeletedNotesKey : NavKey
+
+@Serializable
+data class DeletedNoteKey(val id: Long) : NavKey
 
 @Serializable
 data object SettingsKey : NavKey
@@ -85,6 +94,7 @@ fun NotesApp(opening: NoteKey? = null, onOpened: () -> Unit = {}) {
                 NoteListRoute(
                     onOpen = { id, isNew -> backStack.add(NoteKey(id, isNew)) },
                     onOpenSettings = { backStack.add(SettingsKey) },
+                    onOpenDeleted = { backStack.add(DeletedNotesKey) },
                     deleting = deleting,
                     onDeleted = { deleting = null },
                 )
@@ -102,6 +112,8 @@ fun NotesApp(opening: NoteKey? = null, onOpened: () -> Unit = {}) {
                 )
             }
             entry<ImageKey> { key -> ImageScreen(key.name, onBack = back) }
+            entry<DeletedNotesKey> { DeletedNotesRoute(onBack = back, onOpen = { backStack.add(DeletedNoteKey(it)) }) }
+            entry<DeletedNoteKey> { key -> DeletedNoteRoute(key.id, onBack = back, onOpenImage = { backStack.add(ImageKey(it)) }) }
             entry<SettingsKey> {
                 NotesSettingsRoute(onBack = back, onOpenAbout = { backStack.add(AboutKey) })
             }

@@ -80,8 +80,16 @@ class NoteImages(private val dir: File, private val cipher: NoteCipher) {
         cache.snapshot().keys.filter { it.substringBefore('@').endsWith(SEALED) }.forEach(cache::remove)
     }
 
+    /** Deletes the pictures of a note that's gone for good. */
+    fun delete(names: Collection<String>) {
+        for (name in names) {
+            File(dir, name).delete()
+            cache.snapshot().keys.filter { it.substringBefore('@') == name }.forEach(cache::remove)
+        }
+    }
+
     /**
-     * Deletes pictures no note has any more: removed from a note, or left by one deleted a while ago.
+     * Deletes pictures no note has any more: ones taken off a note, or replaced by a backup's.
      * Ones from the last hour stay, as a note being written or shared in may not have saved them yet.
      */
     fun keepOnly(names: Set<String>) {

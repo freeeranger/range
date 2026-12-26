@@ -15,8 +15,11 @@ class NoteRepository(
     private val images: NoteImages,
     private val clock: () -> Clock = { Clock.systemDefaultZone() },
 ) {
-    /** Locked notes come with their title only. */
-    val notes: Flow<List<Note>> = dao.observeAll()
+    /** Every note that isn't deleted. Locked notes come with their title only. */
+    val notes: Flow<List<Note>> = dao.observeKept()
+
+    /** Deleted notes that can still be put back, the latest first. */
+    val deleted: Flow<List<Note>> = dao.observeDeleted()
 
     fun note(id: Long): Flow<Note?> = dao.observe(id)
 
@@ -57,10 +60,7 @@ class NoteRepository(
         if (edited != stored) dao.update(edited.copy(editedAt = clock().instant()))
     }
 
-    suspend fun setPinned(id: Long, pinned: Boolean) {
-        val note = dao.get(id) ?: return
-        if (note.pinned != pinned) dao.update(note.copy(pinned = pinned))
-    }
+    suspend fun setPinned(ids: Collection<Long>, pinned: Boolean) = dao.setPinned(ids, pinned)
 
     /** Locks the note, encrypting its text, items and pictures, or takes the lock off. Notes must be unlocked. */
     suspend fun setLocked(id: Long, locked: Boolean) {
@@ -72,19 +72,33 @@ class NoteRepository(
 
     /** Removes a note that was left with nothing written in it. */
     suspend fun discardIfBlank(id: Long) {
-        if (dao.get(id)?.isBlank == true) dao.delete(id)
+        if (dao.get(id)?.isBlank == true) dao.remove(listOf(id))
     }
 
-    /** Deletes the note and returns it, so Undo can put it back. */
-    suspend fun delete(id: Long): Note? {
-        val note = dao.get(id) ?: return null
-        dao.delete(id)
-        return note
+    /**
+     * Deletes notes, keeping them for [Note.KEEP_DELETED] so [restore] can put them back, and returns
+     * the ones kept. A note with nothing written in it is just gone.
+     */
+    suspend fun delete(ids: Collection<Long>): List<Long> {
+        val (blank, written) = dao.get(ids).partition { it.isBlank }
+        dao.remove(blank.map { it.id })
+        return written.map { it.id }.also { dao.setDeleted(it, clock().instant()) }
     }
 
-    /** Undoes [delete]: the note comes back as it was, in its old place. */
-    suspend fun restore(note: Note) {
-        if (dao.get(note.id) == null) dao.insert(note)
+    /** Undoes [delete]: the notes come back as they were, in their old places. */
+    suspend fun restore(ids: Collection<Long>) = dao.setDeleted(ids, null)
+
+    /** Takes deleted notes and their pictures out for good. Notes that aren't deleted stay. */
+    suspend fun deleteForever(ids: Collection<Long>) {
+        val gone = dao.get(ids).filter { it.deletedAt != null }
+        dao.remove(gone.map { it.id })
+        images.delete(gone.flatMap { it.images })
+    }
+
+    /** Takes out notes deleted longer ago than they're kept. */
+    suspend fun dropOldDeleted() {
+        val before = clock().instant() - Note.KEEP_DELETED
+        deleteForever(dao.all().filter { it.deletedAt?.isAfter(before) == false }.map { it.id })
     }
 
     /** Everything, as a backup file's text, locked notes decrypted and marked locked. Notes must be unlocked if any are locked. */

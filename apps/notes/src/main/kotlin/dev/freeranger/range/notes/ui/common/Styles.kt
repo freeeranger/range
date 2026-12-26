@@ -20,6 +20,9 @@ fun rememberMarkdownStyles(): Markdown.Styles {
             italic = SpanStyle(fontStyle = FontStyle.Italic),
             mark = SpanStyle(color = colors.outline),
             link = SpanStyle(color = colors.primary, textDecoration = TextDecoration.Underline),
+            ticked = SpanStyle(color = colors.onSurfaceVariant, textDecoration = TextDecoration.LineThrough),
+            // The accent as a highlighter pen, on text at full strength.
+            found = SpanStyle(color = colors.onSurface, background = colors.primary.copy(alpha = 0.32f)),
         )
     }
 }

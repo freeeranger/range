@@ -23,6 +23,8 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.freeranger.range.notes.data.ChecklistItem
 import dev.freeranger.range.notes.data.Note
+import dev.freeranger.range.notes.ui.deleted.DeletedNoteScreen
+import dev.freeranger.range.notes.ui.deleted.DeletedNotesScreen
 import dev.freeranger.range.notes.ui.list.NoteListScreen
 import dev.freeranger.range.notes.ui.list.NoteListState
 import dev.freeranger.range.notes.ui.common.LocalImageLoader
@@ -53,7 +55,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Renders every screen on the JVM, menus included.
- * `./gradlew :apps:notes:recordRoborazziDebug` updates apps/notes/screenshots.
+ * `./gradlew :apps:notes:recordRoborazziGithubDebug` updates apps/notes/screenshots.
  */
 @OptIn(ExperimentalRoborazziApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -105,7 +107,22 @@ class ScreenshotTest {
     private val beach = note(9, "Gotland", body = "Ferry at 7:30 from Nynäshamn. Booking at **ferry.example.com**, or see https://www.gotland.example", images = listOf("sea.jpg"), edited = at(friday, 7, 50))
     private val plants = note(10, images = listOf("plants.jpg"), edited = at(friday.minusDays(5), 15))
 
-    private val state = NoteListState(listOf(trip, wifi, bank, beach, ideas, groceries, plumber, plants, books), loaded = true)
+    private val leaving = note(
+        11, "Before we leave",
+        body = "The ferry goes at **7:30**, so be out by six.\n\n- [x] Water the plants\n- [x] Take out the bins, the bag under the sink too\n- [ ] Turn off the heating in every room but the hall\n- [ ] Lock the back door\n\nKeys go to Maja next door.\n- The spare one is under the blue pot by the steps, not the red one\n- Alarm code as usual",
+        edited = at(friday, 7),
+    )
+
+    private val state = NoteListState(listOf(trip, wifi, bank, beach, ideas, leaving, groceries, plumber, plants, books), loaded = true, hasDeleted = true)
+
+    /** Deleted at different times before friday. */
+    private val deleted = listOf(
+        plumber.copy(deletedAt = at(friday, 8)),
+        leaving.copy(deletedAt = at(friday.minusDays(2), 8)),
+        plants.copy(deletedAt = at(friday.minusDays(9), 8)),
+        bank.copy(deletedAt = at(friday.minusDays(12), 8)),
+        groceries.copy(deletedAt = at(friday.minusDays(29), 12)),
+    )
 
     @Composable
     private fun List(listState: NoteListState = state, query: String = "") =
@@ -129,6 +146,59 @@ class ScreenshotTest {
 
     @Test
     fun listSearching() = capture { List(query = "milk") }
+
+    @Test
+    fun listSearchingText() = capture { List(query = "the") }
+
+    @Test
+    fun listSelecting() = capture { NoteListScreen(state, onOpen = {}, onCreate = {}, onOpenSettings = {}, initialSelection = setOf(1, 5, 9)) }
+
+    @Test
+    fun listSelectingLight() = capture(RangeAppearance(theme = ThemeMode.Light, dynamicColor = false)) {
+        NoteListScreen(state, onOpen = {}, onCreate = {}, onOpenSettings = {}, initialSelection = setOf(2, 3))
+    }
+
+    @Composable
+    private fun Deleted(notes: List<Note> = deleted, selection: Set<Long> = emptySet()) =
+        DeletedNotesScreen(notes, at(friday, 9), onBack = {}, onOpen = {}, onRestore = {}, onDeleteForever = {}, initialSelection = selection)
+
+    @Test
+    fun deletedNotes() = capture { Deleted() }
+
+    @Test
+    @Config(qualifiers = "sv-rSE-$PHONE")
+    fun deletedNotesSwedish() = capture { Deleted() }
+
+    @Test
+    fun deletedNotesSelecting() = capture { Deleted(selection = setOf(4, 10)) }
+
+    @Test
+    fun deletedNotesEmpty() = capture { Deleted(emptyList()) }
+
+    @Composable
+    private fun DeletedNote(note: Note, confirming: Boolean = false) =
+        DeletedNoteScreen(note, onBack = {}, onRestore = {}, onDeleteForever = {}, initiallyConfirming = confirming)
+
+    @Test
+    fun deletedNote() = capture { DeletedNote(deleted[1]) }
+
+    @Test
+    fun deletedNoteChecklist() = capture { DeletedNote(deleted[4]) }
+
+    @Test
+    fun deletedNoteLocked() = capture { DeletedNote(deleted[3]) }
+
+    @Test
+    fun deletedNoteConfirming() = capture { DeletedNote(deleted[0], confirming = true) }
+
+    @Test
+    fun noteBoxes() = capture { NoteScreen(leaving, friday, NoteActions()) }
+
+    @Test
+    fun noteBoxesEditing() = capture { NoteScreen(leaving, friday, NoteActions(), initiallyEditing = true) }
+
+    @Test
+    fun noteBoxesLight() = capture(RangeAppearance(theme = ThemeMode.Light, dynamicColor = false)) { NoteScreen(leaving, friday, NoteActions()) }
 
     @Test
     fun listNoMatches() = capture { List(query = "zebra") }

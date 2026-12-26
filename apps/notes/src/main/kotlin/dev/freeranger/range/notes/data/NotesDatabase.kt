@@ -21,9 +21,13 @@ import java.time.Instant
 
 @Dao
 abstract class NoteDao {
-    /** Pinned first, then the most recently edited. */
-    @Query("SELECT * FROM notes ORDER BY pinned DESC, editedAt DESC, id DESC")
-    abstract fun observeAll(): Flow<List<Note>>
+    /** Every note but the deleted ones: pinned first, then the most recently edited. */
+    @Query("SELECT * FROM notes WHERE deletedAt IS NULL ORDER BY pinned DESC, editedAt DESC, id DESC")
+    abstract fun observeKept(): Flow<List<Note>>
+
+    /** Deleted notes, the latest first. */
+    @Query("SELECT * FROM notes WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC, id DESC")
+    abstract fun observeDeleted(): Flow<List<Note>>
 
     @Query("SELECT * FROM notes WHERE id = :id")
     abstract fun observe(id: Long): Flow<Note?>
@@ -31,6 +35,10 @@ abstract class NoteDao {
     @Query("SELECT * FROM notes WHERE id = :id")
     abstract suspend fun get(id: Long): Note?
 
+    @Query("SELECT * FROM notes WHERE id IN (:ids)")
+    abstract suspend fun get(ids: Collection<Long>): List<Note>
+
+    /** Every note, deleted ones too. */
     @Query("SELECT * FROM notes")
     abstract suspend fun all(): List<Note>
 
@@ -43,8 +51,16 @@ abstract class NoteDao {
     @Update
     abstract suspend fun update(note: Note)
 
-    @Query("DELETE FROM notes WHERE id = :id")
-    abstract suspend fun delete(id: Long)
+    @Query("UPDATE notes SET pinned = :pinned WHERE id IN (:ids)")
+    abstract suspend fun setPinned(ids: Collection<Long>, pinned: Boolean)
+
+    /** Marks notes deleted, or takes the mark off with null. */
+    @Query("UPDATE notes SET deletedAt = :at WHERE id IN (:ids)")
+    abstract suspend fun setDeleted(ids: Collection<Long>, at: Instant?)
+
+    /** Takes notes out for good. */
+    @Query("DELETE FROM notes WHERE id IN (:ids)")
+    abstract suspend fun remove(ids: Collection<Long>)
 
     @Query("DELETE FROM notes")
     abstract suspend fun clear()
@@ -60,12 +76,12 @@ abstract class NoteDao {
     }
 }
 
-/** v2: notes can be locked, their content encrypted. v3: notes can have pictures. */
+/** v2: notes can be locked, their content encrypted. v3: notes can have pictures. v4: deleted notes are kept a while. */
 @Database(
     entities = [Note::class],
-    version = 3,
+    version = 4,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 @ColumnTypeConverters(Converters::class)
 abstract class NotesDatabase : RoomDatabase() {

@@ -35,6 +35,7 @@ class NotesApplication : Application() {
         RangeUpdates.start(this, app = "notes", accent = RangeAccents.Notes)
         container = AppContainer(this)
         container.scope.launch {
+            container.repository.dropOldDeleted()
             container.repository.tidyImages()
             // Decrypted pictures leave memory along with the note key.
             container.lock.unlocked.collect { if (!it) container.images.forgetSealed() }

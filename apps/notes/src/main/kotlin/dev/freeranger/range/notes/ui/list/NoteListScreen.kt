@@ -1,14 +1,18 @@
 package dev.freeranger.range.notes.ui.list
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +33,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -57,60 +60,57 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.freeranger.range.notes.LocalAppContainer
 import dev.freeranger.range.notes.R
 import dev.freeranger.range.notes.data.Note
-import dev.freeranger.range.notes.ui.common.Markdown
-import dev.freeranger.range.notes.ui.common.rememberMarkdownStyles
-import dev.freeranger.range.notes.ui.note.NoteImage
+import dev.freeranger.range.notes.ui.common.rememberUnlock
 import dev.freeranger.range.ui.components.RangeCardMargin
 import dev.freeranger.range.ui.components.RangeFloatingButton
 import dev.freeranger.range.ui.components.RangeSectionHeader
 import dev.freeranger.range.ui.icons.RangeIcons
 import dev.freeranger.range.ui.theme.RangeMotion
 import dev.freeranger.range.ui.theme.RangeSpace
-import dev.freeranger.range.ui.theme.rangePressScale
 
 /** [deleting] is a note just deleted from its page, to delete here so the snackbar can offer Undo; [onDeleted] says it's done. */
 @Composable
-fun NoteListRoute(onOpen: (id: Long, isNew: Boolean) -> Unit, onOpenSettings: () -> Unit, deleting: Long? = null, onDeleted: () -> Unit = {}) {
+fun NoteListRoute(
+    onOpen: (id: Long, isNew: Boolean) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenDeleted: () -> Unit,
+    deleting: Long? = null,
+    onDeleted: () -> Unit = {},
+) {
     val container = LocalAppContainer.current
     val viewModel = viewModel { NoteListViewModel(container.repository) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalContext.current.resources
+    val unlock = rememberUnlock(evenIfLost = true)
 
     LaunchedEffect(viewModel) {
-        viewModel.deleted.collect { note ->
+        viewModel.deleted.collect { ids ->
             snackbar.currentSnackbarData?.dismiss()
             val result = snackbar.showSnackbar(
-                resources.getString(R.string.note_deleted),
+                resources.getQuantityString(R.plurals.notes_deleted, ids.size, ids.size),
                 actionLabel = resources.getString(R.string.action_undo),
                 duration = SnackbarDuration.Short,
             )
-            if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete(note)
+            if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete(ids)
         }
     }
     LaunchedEffect(deleting) {
         if (deleting == null) return@LaunchedEffect
-        viewModel.delete(deleting)
+        viewModel.delete(setOf(deleting))
         onDeleted()
     }
 
@@ -120,13 +120,20 @@ fun NoteListRoute(onOpen: (id: Long, isNew: Boolean) -> Unit, onOpenSettings: ()
         onOpen = { onOpen(it, false) },
         onCreate = { viewModel.create { onOpen(it, true) } },
         onOpenSettings = onOpenSettings,
+        onOpenDeleted = onOpenDeleted,
+        onPin = viewModel::setPinned,
+        onDelete = { ids ->
+            // A locked note is as safe from being deleted here as on its page.
+            if (state.notes.any { it.locked && it.id in ids }) unlock { viewModel.delete(ids) } else viewModel.delete(ids)
+        },
     )
 }
 
 /**
  * Every note as a card in two columns, pinned ones first, under a large title and a search
  * field. New notes start from the button at the bottom, which folds to its icon while the grid
- * scrolls on.
+ * scrolls on. Holding a card picks it out, and tapping others then does too; a bar with what can be
+ * done with them takes the button's place. Deleted notes are behind an icon at the top, while there are any.
  */
 @Composable
 fun NoteListScreen(
@@ -136,14 +143,36 @@ fun NoteListScreen(
     onCreate: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenDeleted: () -> Unit = {},
+    onPin: (ids: Set<Long>, pinned: Boolean) -> Unit = { _, _ -> },
+    onDelete: (ids: Set<Long>) -> Unit = {},
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     initialQuery: String = "",
+    initialSelection: Set<Long> = emptySet(),
 ) {
     var query by rememberSaveable { mutableStateOf(initialQuery) }
-    // Previews stay calm: a heading is only bold, at the preview's own size.
-    val noteStyles = rememberMarkdownStyles()
-    val styles = remember(noteStyles) { noteStyles.copy(heading = SpanStyle(fontWeight = FontWeight.SemiBold)) }
+    val styles = rememberNoteCardStyles()
     val colors = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
+    val shown = remember(state.notes, query) { state.notes.filter { it.matches(query) } }
+    // Only notes in sight can be picked out, so nothing a search hides is ever deleted along.
+    var selection by rememberNoteSelection(shown, initialSelection)
+    BackHandler(enabled = selection.isNotEmpty()) { selection = emptySet() }
+    val select = { id: Long ->
+        focus.clearFocus()
+        selection = if (id in selection) selection - id else selection + id
+    }
+    val card: @Composable (Note, Modifier) -> Unit = { note, cardModifier ->
+        NoteCard(
+            note,
+            styles,
+            onClick = { if (selection.isEmpty()) onOpen(note.id) else select(note.id) },
+            modifier = cardModifier,
+            onLongClick = { select(note.id) },
+            selected = note.id in selection,
+            query = query,
+        )
+    }
 
     // The + button folds to its icon while the grid scrolls on, and opens again going back up.
     var buttonExpanded by remember { mutableStateOf(true) }
@@ -165,6 +194,15 @@ fun NoteListScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Spacer(Modifier.weight(1f))
+                AnimatedVisibility(
+                    state.hasDeleted,
+                    enter = fadeIn(RangeMotion.fade()) + scaleIn(RangeMotion.slide(), initialScale = 0.8f),
+                    exit = fadeOut(RangeMotion.fade()) + scaleOut(RangeMotion.slide(), targetScale = 0.8f),
+                ) {
+                    IconButton(onClick = onOpenDeleted) {
+                        Icon(RangeIcons.RestoreFromTrash, contentDescription = stringResource(R.string.deleted_title))
+                    }
+                }
                 IconButton(onClick = onOpenSettings) {
                     Icon(RangeIcons.Settings, contentDescription = stringResource(R.string.settings_title))
                 }
@@ -210,13 +248,12 @@ fun NoteListScreen(
                     val (pinned, others) = state.notes.partition { it.pinned }
                     if (pinned.isNotEmpty()) {
                         header("pinned", R.string.notes_pinned)
-                        cards(pinned, styles, onOpen)
+                        cards(pinned, card)
                         if (others.isNotEmpty()) header("others", R.string.notes_others)
                     }
-                    cards(others, styles, onOpen)
+                    cards(others, card)
                 } else {
-                    val found = state.notes.filter { it.matches(query) }
-                    if (found.isEmpty()) {
+                    if (shown.isEmpty()) {
                         item(key = "none", span = StaggeredGridItemSpan.FullLine) {
                             Text(
                                 stringResource(R.string.notes_none_found, query.trim()),
@@ -228,7 +265,7 @@ fun NoteListScreen(
                     } else {
                         item(key = "found-gap", span = StaggeredGridItemSpan.FullLine) { Spacer(Modifier.height(RangeSpace.s2)) }
                     }
-                    cards(found, styles, onOpen)
+                    cards(shown, card)
                 }
             }
         }
@@ -237,7 +274,33 @@ fun NoteListScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             SnackbarHost(snackbar)
-            RangeFloatingButton(RangeIcons.Add, stringResource(R.string.note_new), onClick = onCreate, expanded = buttonExpanded)
+            AnimatedContent(
+                selection.isNotEmpty(),
+                transitionSpec = {
+                    (slideInVertically(RangeMotion.slide()) { it / 2 } + fadeIn(RangeMotion.fade())) togetherWith
+                        (slideOutVertically(RangeMotion.slide()) { it / 2 } + fadeOut(RangeMotion.fade())) using
+                        SizeTransform(clip = false)
+                },
+                contentAlignment = Alignment.BottomCenter,
+                label = "newOrSelection",
+            ) { selecting ->
+                if (selecting) {
+                    val picked = shown.filter { it.id in selection }
+                    // As it leaves, the bar still says what was picked.
+                    var last by remember { mutableStateOf(picked) }
+                    if (picked.isNotEmpty()) last = picked
+                    val unpin = last.all { it.pinned }
+                    SelectionBar(last.size, onClose = { selection = emptySet() }) {
+                        SelectionAction(RangeIcons.Keep, stringResource(if (unpin) R.string.note_unpin else R.string.note_pin), on = unpin) {
+                            onPin(selection, !unpin)
+                            selection = emptySet()
+                        }
+                        SelectionAction(RangeIcons.Delete, stringResource(R.string.note_delete)) { onDelete(selection) }
+                    }
+                } else {
+                    RangeFloatingButton(RangeIcons.Add, stringResource(R.string.note_new), onClick = onCreate, expanded = buttonExpanded)
+                }
+            }
         }
     }
     }
@@ -290,7 +353,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit, modifier: Mod
 }
 
 /** How cards come, go and make room: springs, so the grid settles rather than snaps. */
-private fun LazyStaggeredGridItemScope.animated(): Modifier =
+internal fun LazyStaggeredGridItemScope.animated(): Modifier =
     Modifier.animateItem(fadeInSpec = tween(220, delayMillis = 60), placementSpec = RangeMotion.placement, fadeOutSpec = tween(160))
 
 private fun LazyStaggeredGridScope.header(key: String, title: Int) {
@@ -307,93 +370,6 @@ private fun LazyStaggeredGridScope.header(key: String, title: Int) {
     }
 }
 
-private fun LazyStaggeredGridScope.cards(notes: List<Note>, styles: Markdown.Styles, onOpen: (Long) -> Unit) {
-    items(notes, key = { it.id }) { note -> NoteCard(note, styles, onClick = { onOpen(note.id) }, modifier = animated()) }
+private fun LazyStaggeredGridScope.cards(notes: List<Note>, card: @Composable (Note, Modifier) -> Unit) {
+    items(notes, key = { it.id }) { note -> card(note, animated()) }
 }
-
-/** A note's title and the start of its text or unticked items, on a grey card that gives a little when pressed. */
-@Composable
-private fun NoteCard(note: Note, styles: Markdown.Styles, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    val interactions = remember { MutableInteractionSource() }
-    Surface(
-        onClick = onClick,
-        modifier = modifier.rangePressScale(interactions).fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = colors.surfaceContainer,
-        interactionSource = interactions,
-    ) {
-      Column {
-        // The first picture across the top, as Keep shows them; a locked note's stays hidden.
-        val picture = note.images.firstOrNull()?.takeUnless { note.locked }
-        if (picture != null) {
-            val width = with(LocalDensity.current) { (LocalConfiguration.current.screenWidthDp.dp / 2).roundToPx() }
-            NoteImage(picture, width, Modifier.fillMaxWidth().heightIn(max = 160.dp), contentScale = ContentScale.Crop)
-        }
-        val titleStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
-        val hasText = note.locked || note.title.isNotBlank() || note.body.isNotBlank() || note.items.orEmpty().any { it.text.isNotBlank() }
-        if (hasText) Column(Modifier.padding(RangeSpace.s4), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (note.locked) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RangeSpace.s2)) {
-                    Text(
-                        note.title.trim().ifEmpty { stringResource(R.string.note_locked_untitled) },
-                        modifier = Modifier.weight(1f, fill = false),
-                        style = titleStyle,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Icon(RangeIcons.Lock, contentDescription = stringResource(R.string.note_locked), modifier = Modifier.size(16.dp), tint = colors.onSurfaceVariant)
-                }
-                return@Column
-            }
-            if (note.title.isNotBlank()) {
-                Text(note.title.trim(), style = titleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            val items = note.items
-            if (items == null) {
-                if (note.body.isNotBlank()) {
-                    Text(
-                        // Blank lines between paragraphs would only spend the card's few lines.
-                        Markdown.preview(note.body.trim().replace(BLANK_LINES, "\n"), styles),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant,
-                        maxLines = MAX_LINES,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            } else {
-                val open = items.filter { !it.checked && it.text.isNotBlank() }
-                val ticked = items.count { it.checked && it.text.isNotBlank() }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    open.take(MAX_ITEMS).forEach { item ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(RangeSpace.s2)) {
-                            // An empty box in the shape of the app's checkbox, small.
-                            Box(
-                                Modifier
-                                    .padding(top = 3.dp)
-                                    .size(14.dp)
-                                    .border(1.5.dp, colors.onSurfaceVariant, RoundedCornerShape(4.dp)),
-                            )
-                            Text(item.text, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    if (open.size > MAX_ITEMS) Text("…", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                    if (ticked > 0) {
-                        Text(
-                            pluralStringResource(R.plurals.checklist_more_ticked, ticked, ticked),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-      }
-    }
-}
-
-/** Unticked items a card shows before cutting the list short, and lines of text: so cards stay even. */
-private const val MAX_ITEMS = 6
-private const val MAX_LINES = 6
-
-private val BLANK_LINES = Regex("\n\\s*\n+")

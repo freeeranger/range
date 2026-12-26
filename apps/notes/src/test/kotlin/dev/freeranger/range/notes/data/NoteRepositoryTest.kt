@@ -14,6 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.io.File
 import java.time.ZoneOffset
@@ -58,7 +59,7 @@ class NoteRepositoryTest {
         assertEquals(now, repository.get(id)!!.editedAt)
 
         now = now.plusSeconds(60)
-        repository.setPinned(id, true)
+        repository.setPinned(listOf(id), true)
         assertTrue(repository.get(id)!!.pinned)
         assertEquals(now.minusSeconds(60), repository.get(id)!!.editedAt)
     }
@@ -69,7 +70,7 @@ class NoteRepositoryTest {
         now = now.plusSeconds(60)
         val new = repository.create(false).also { repository.save(repository.get(it)!!.copy(title = "new")) }
         val pinned = repository.create(false).also { repository.save(repository.get(it)!!.copy(title = "pinned")) }
-        repository.setPinned(pinned, true)
+        repository.setPinned(listOf(pinned), true)
         now = now.plusSeconds(60)
         repository.save(repository.get(old)!!.copy(title = "old, edited"))
         assertEquals(listOf(pinned, old, new), repository.notes.first().map { it.id })
@@ -80,10 +81,64 @@ class NoteRepositoryTest {
         val id = repository.create(checklist = true)
         repository.save(repository.get(id)!!.copy(title = "Packing", items = listOf(ChecklistItem(1, "Charger", checked = true))))
         val note = repository.get(id)!!
-        val deleted = repository.delete(id)!!
-        assertNull(repository.get(id))
-        repository.restore(deleted)
-        assertEquals(note, repository.get(id))
+        assertEquals(listOf(id), repository.delete(listOf(id)))
+        assertTrue(repository.notes.first().isEmpty())
+        repository.restore(listOf(id))
+        assertEquals(listOf(note), repository.notes.first())
+        assertTrue(repository.deleted.first().isEmpty())
+    }
+
+    @Test
+    fun `deleted notes are kept 30 days with their pictures, the latest first, and are then gone`() = runTest {
+        val picture = images.write("sea", byteArrayOf(1), sealed = false)
+        val first = repository.createShared("First", "", listOf(picture))
+        val second = repository.createShared("Second", "", emptyList())
+        val kept = repository.createShared("Kept", "", emptyList())
+        repository.delete(listOf(first))
+        now = now.plus(Duration.ofDays(1))
+        repository.delete(listOf(second))
+        assertEquals(listOf(second, first), repository.deleted.first().map { it.id })
+        assertEquals(listOf(30, 29), repository.deleted.first().map { it.daysLeft(now) })
+
+        now = now.plus(Duration.ofDays(29)).minusSeconds(1)
+        repository.dropOldDeleted()
+        assertEquals(listOf(2, 1), repository.deleted.first().map { it.daysLeft(now) })
+        assertTrue(File(dir, picture).exists())
+
+        now = now.plusSeconds(1)
+        repository.dropOldDeleted()
+        assertEquals(listOf(second), repository.deleted.first().map { it.id })
+        assertFalse(File(dir, picture).exists())
+        assertEquals(listOf(kept), repository.notes.first().map { it.id })
+    }
+
+    @Test
+    fun `deleting for good only takes deleted notes, and blank ones aren't kept at all`() = runTest {
+        val note = repository.createShared("Note", "", emptyList())
+        repository.deleteForever(listOf(note))
+        assertEquals(1, repository.notes.first().size)
+        repository.delete(listOf(note))
+        repository.deleteForever(listOf(note))
+        assertNull(repository.get(note))
+
+        val blank = repository.create(checklist = true)
+        assertTrue(repository.delete(listOf(blank)).isEmpty())
+        assertNull(repository.get(blank))
+    }
+
+    @Test
+    fun `a backup keeps deleted notes deleted, and one from before they were kept still reads`() = runTest {
+        val id = repository.createShared("Old plan", "", emptyList())
+        repository.delete(listOf(id))
+        val deleted = repository.deleted.first()
+        val backup = repository.exportBackup()
+        repository.deleteForever(listOf(id))
+        assertTrue(repository.importBackup(backup))
+        assertEquals(deleted, repository.deleted.first())
+
+        val older = """{"format":3,"notes":[{"id":7,"title":"Wifi","body":"","items":null,"pinned":false,"createdAt":0,"editedAt":0}]}"""
+        assertTrue(repository.importBackup(older))
+        assertEquals(listOf("Wifi"), repository.notes.first().map { it.title })
     }
 
     @Test
@@ -92,11 +147,12 @@ class NoteRepositoryTest {
         val list = repository.create(true).also {
             repository.save(repository.get(it)!!.copy(items = listOf(ChecklistItem(1, "Milk"), ChecklistItem(2, "Eggs", checked = true))))
         }
-        repository.setPinned(list, true)
+        repository.setPinned(listOf(list), true)
         val notes = repository.notes.first()
         val backup = repository.exportBackup()
 
-        repository.delete(text)
+        repository.delete(listOf(text))
+        repository.deleteForever(listOf(text))
         assertFalse(repository.importBackup("""{"format":1,"tasks":[],"completions":[]}"""))
         assertFalse(repository.importBackup("""{"format":2,"exercises":[],"workouts":[],"entries":[],"sets":[]}"""))
         assertEquals(1, repository.notes.first().size)
@@ -114,8 +170,19 @@ class NoteRepositoryTest {
         assertEquals("", checklist.body)
 
         val ticked = checklist.copy(items = checklist.items!!.mapIndexed { i, it -> it.copy(checked = i == 0) })
-        assertEquals("eggs\nbread\nmilk", ticked.toText().body)
+        assertEquals("- [ ] eggs\n- [ ] bread\n- [x] milk", ticked.toText().body)
+        var again = 0L
+        assertEquals(listOf("eggs" to false, "bread" to false, "milk" to true), ticked.toText().toChecklist { ++again }.items!!.map { it.text to it.checked })
         assertEquals("Shop\n\n☑ milk\n☐ eggs\n☐ bread", ticked.shareText())
+    }
+
+    @Test
+    fun `text is searched and shared as it's read, and only marks don't make a note`() {
+        val note = Note(title = "", body = "Buy **oat** milk\n- [x] eggs\n- [ ] bread", createdAt = now, editedAt = now)
+        assertTrue(note.matches("oat milk"))
+        assertFalse(note.matches("x"))
+        assertEquals("Buy **oat** milk\n☑ eggs\n☐ bread", note.shareText())
+        assertTrue(note.copy(body = "- [ ] \n- ").isBlank)
     }
 
     @Test

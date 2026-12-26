@@ -18,7 +18,17 @@
     <string name="notes_pinned">Pinned</string>
     <string name="notes_others">Others</string>
     <string name="note_new">New note</string>
-    <string name="note_deleted">Note deleted</string>
+    <plurals name="notes_deleted">
+        <item quantity="one">Note deleted</item>
+        <item quantity="other">%1$d notes deleted</item>
+    </plurals>
+    <!-- Read aloud for holding a card, which picks it out. -->
+    <string name="notes_select">Select</string>
+    <string name="notes_select_none">Cancel selection</string>
+    <plurals name="notes_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
     <plurals name="checklist_more_ticked">
         <item quantity="one">+ %1$d ticked item</item>
         <item quantity="other">+ %1$d ticked items</item>
@@ -32,8 +42,8 @@
     <string name="note_pin">Pin</string>
     <string name="note_unpin">Unpin</string>
     <string name="note_share">Share</string>
-    <string name="note_show_checkboxes">Show checkboxes</string>
-    <string name="note_hide_checkboxes">Hide checkboxes</string>
+    <string name="note_to_checklist">Turn into checklist</string>
+    <string name="note_to_text">Turn into text</string>
     <string name="note_delete">Delete</string>
     <string name="note_edited">Edited %1$s</string>
     <string name="note_edited_yesterday">Edited yesterday</string>
@@ -41,11 +51,33 @@
     <string name="format_bold">Bold</string>
     <string name="format_italic">Italic</string>
     <string name="format_bullets">Bulleted list</string>
+    <string name="format_box">Checkbox</string>
     <string name="checklist_add">List item</string>
     <string name="checklist_remove">Remove item</string>
+    <string name="checklist_removed">Item removed</string>
     <string name="checklist_ticked_section">Ticked (%1$d)</string>
     <string name="state_expanded">Expanded</string>
     <string name="state_collapsed">Collapsed</string>
+
+    <!-- Recently deleted -->
+    <string name="deleted_title">Recently deleted</string>
+    <string name="deleted_rule">Notes are kept here for %1$d days, then they’re gone for good.</string>
+    <string name="deleted_empty">Nothing here. If you delete a note, you have %1$d days to change your mind.</string>
+    <plurals name="deleted_days_left">
+        <item quantity="one">%1$d day left</item>
+        <item quantity="other">%1$d days left</item>
+    </plurals>
+    <string name="deleted_restore">Restore</string>
+    <string name="deleted_forever">Delete for good</string>
+    <plurals name="deleted_forever_title">
+        <item quantity="one">Delete this note for good?</item>
+        <item quantity="other">Delete %1$d notes for good?</item>
+    </plurals>
+    <plurals name="deleted_forever_text">
+        <item quantity="one">You can’t get it back after this.</item>
+        <item quantity="other">You can’t get them back after this.</item>
+    </plurals>
+    <string name="dialog_cancel">Cancel</string>
 
     <!-- Locked notes -->
     <string name="note_lock">Lock</string>

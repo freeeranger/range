@@ -14,7 +14,16 @@
     <string name="notes_pinned">Fästa</string>
     <string name="notes_others">Övriga</string>
     <string name="note_new">Ny anteckning</string>
-    <string name="note_deleted">Anteckningen raderad</string>
+    <plurals name="notes_deleted">
+        <item quantity="one">Anteckningen raderad</item>
+        <item quantity="other">%1$d anteckningar raderade</item>
+    </plurals>
+    <string name="notes_select">Markera</string>
+    <string name="notes_select_none">Avbryt markeringen</string>
+    <plurals name="notes_selected">
+        <item quantity="one">%1$d markerad</item>
+        <item quantity="other">%1$d markerade</item>
+    </plurals>
     <plurals name="checklist_more_ticked">
         <item quantity="one">+ %1$d avbockat objekt</item>
         <item quantity="other">+ %1$d avbockade objekt</item>
@@ -27,8 +36,8 @@
     <string name="note_pin">Fäst</string>
     <string name="note_unpin">Lossa</string>
     <string name="note_share">Dela</string>
-    <string name="note_show_checkboxes">Visa kryssrutor</string>
-    <string name="note_hide_checkboxes">Dölj kryssrutor</string>
+    <string name="note_to_checklist">Gör om till checklista</string>
+    <string name="note_to_text">Gör om till text</string>
     <string name="note_delete">Radera</string>
     <string name="note_edited">Ändrad %1$s</string>
     <string name="note_edited_yesterday">Ändrad igår</string>
@@ -36,11 +45,32 @@
     <string name="format_bold">Fet</string>
     <string name="format_italic">Kursiv</string>
     <string name="format_bullets">Punktlista</string>
+    <string name="format_box">Kryssruta</string>
     <string name="checklist_add">Listobjekt</string>
     <string name="checklist_remove">Ta bort objekt</string>
+    <string name="checklist_removed">Objektet borttaget</string>
     <string name="checklist_ticked_section">Avbockade (%1$d)</string>
     <string name="state_expanded">Utfälld</string>
     <string name="state_collapsed">Hopfälld</string>
+
+    <string name="deleted_title">Nyligen raderade</string>
+    <string name="deleted_rule">Anteckningar finns kvar här i %1$d dagar, sedan är de borta för gott.</string>
+    <string name="deleted_empty">Här är det tomt. Raderar du en anteckning har du %1$d dagar på dig att ångra dig.</string>
+    <plurals name="deleted_days_left">
+        <item quantity="one">%1$d dag kvar</item>
+        <item quantity="other">%1$d dagar kvar</item>
+    </plurals>
+    <string name="deleted_restore">Återställ</string>
+    <string name="deleted_forever">Radera för gott</string>
+    <plurals name="deleted_forever_title">
+        <item quantity="one">Radera anteckningen för gott?</item>
+        <item quantity="other">Radera %1$d anteckningar för gott?</item>
+    </plurals>
+    <plurals name="deleted_forever_text">
+        <item quantity="one">Den går inte att få tillbaka efter det här.</item>
+        <item quantity="other">De går inte att få tillbaka efter det här.</item>
+    </plurals>
+    <string name="dialog_cancel">Avbryt</string>
 
     <string name="note_lock">Lås</string>
     <string name="note_remove_lock">Ta bort låset</string>
