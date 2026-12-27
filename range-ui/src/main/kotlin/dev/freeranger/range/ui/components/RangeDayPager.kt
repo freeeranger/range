@@ -102,7 +102,7 @@ private suspend fun PagerState.slideTo(page: Int) {
     animateScrollToPage(page, animationSpec = RangeTransitions.pageSlide)
 }
 
-/** A stretch of days [RangePeriodPager] pages by: whole weeks starting on [Week.firstDayOfWeek], calendar months or years. */
+/** A stretch of days [RangePeriodPager] pages by: whole weeks starting on [Week.firstDayOfWeek], or calendar months. */
 sealed interface RangePeriod {
     /** The first day of the period [day] is in. */
     fun start(day: LocalDate): LocalDate
@@ -123,12 +123,6 @@ sealed interface RangePeriod {
         override fun start(day: LocalDate): LocalDate = day.withDayOfMonth(1)
         override fun plus(start: LocalDate, count: Long): LocalDate = start.plusMonths(count)
         override fun between(from: LocalDate, to: LocalDate): Long = ChronoUnit.MONTHS.between(from, to)
-    }
-
-    data object Year : RangePeriod {
-        override fun start(day: LocalDate): LocalDate = day.withDayOfYear(1)
-        override fun plus(start: LocalDate, count: Long): LocalDate = start.plusYears(count)
-        override fun between(from: LocalDate, to: LocalDate): Long = ChronoUnit.YEARS.between(from, to)
     }
 }
 
