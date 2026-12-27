@@ -24,6 +24,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Test
+        run: ./gradlew ":apps:${GITHUB_REF_NAME%-v*}:testGithubDebugUnitTest"
+
       - name: Load the signing key
         env:
           KEYSTORE: ${{ secrets.RANGE_KEYSTORE }}

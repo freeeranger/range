@@ -38,6 +38,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         if: steps.changed.outputs.apps != ''
 
+      # A build whose tests fail never reaches a phone: the nightly before it stays up.
+      - name: Test
+        if: steps.changed.outputs.apps != ''
+        run: ./gradlew $(for app in ${{ steps.changed.outputs.apps }}; do echo ":apps:$app:testGithubDebugUnitTest"; done)
+
       - name: Load the signing key
         if: steps.changed.outputs.apps != ''
         env:
