@@ -1,5 +1,6 @@
 package dev.freeranger.range.notes.ui
 
+import android.os.Looper
 import android.view.inputmethod.EditorInfo
 import android.widget.Magnifier
 import androidx.compose.runtime.CompositionLocalProvider
@@ -31,6 +32,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.lifecycle.viewModelScope
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
@@ -53,6 +55,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -62,6 +66,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.Implementation
@@ -96,8 +101,21 @@ class NoteScreenTest {
 
     private val note get() = viewModel.note!!
 
+    /** Stops the delayed save and the page's reading first: either would fail the test if the database closed under it. */
     @After
-    fun close() = database.close()
+    fun close() {
+        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
+        if (::viewModel.isInitialized) {
+            val page = viewModel.viewModelScope.coroutineContext.job
+            page.cancel()
+            // Its work ends on this thread, so waiting has to let that run.
+            while (!page.isCompleted) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(5)
+            }
+        }
+        database.close()
+    }
 
     private fun open(body: String = "", items: List<ChecklistItem>? = null, title: String = "Trip", editing: Boolean = false) {
         val id = runBlocking {
