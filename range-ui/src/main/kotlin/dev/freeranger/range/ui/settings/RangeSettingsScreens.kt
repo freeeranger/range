@@ -8,7 +8,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -21,19 +25,14 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -52,7 +50,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.freeranger.range.ui.R
+import dev.freeranger.range.ui.components.RangeBarTitle
+import dev.freeranger.range.ui.components.RangeCard
+import dev.freeranger.range.ui.components.RangeCardDivider
+import dev.freeranger.range.ui.components.RangePropertyRow
 import dev.freeranger.range.ui.components.RangeSectionHeader
+import dev.freeranger.range.ui.components.RangeTopBar
 import dev.freeranger.range.ui.icons.RangeIcons
 import dev.freeranger.range.ui.theme.RangeSpace
 import dev.freeranger.range.ui.update.RangeUpdatesUi
@@ -65,30 +68,71 @@ import dev.freeranger.range.ui.update.text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** A pushed screen with a large title that collapses into the top bar on scroll, like Android's own settings. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** A pushed screen: its title in the bar, and a list under it. */
 @Composable
 fun RangePage(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            LargeTopAppBar(
-                title = { Text(title) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(RangeIcons.ArrowBack, contentDescription = stringResource(R.string.range_back)) }
-                },
-                scrollBehavior = scrollBehavior,
-            )
-        },
+        modifier = modifier,
+        topBar = { RangeTopBar(onBack = onBack) { RangeBarTitle(title) } },
     ) { padding ->
-        LazyColumn(contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + RangeSpace.s8)) {
+        LazyColumn(
+            Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
+            contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + RangeSpace.s8),
+        ) {
             content()
         }
     }
 }
 
-/** A settings row: icon, title, and the current value underneath. */
+/** A card of settings [rows] split by hairlines, under its [title] if it has one. */
+@Composable
+fun RangeSettingsCard(title: String?, rows: List<@Composable () -> Unit>) {
+    Column {
+        if (title != null) RangeSectionHeader(title) else Spacer(Modifier.height(RangeSpace.s3))
+        RangeCard {
+            rows.forEachIndexed { index, row ->
+                if (index > 0) RangeCardDivider(inset = ROW_TEXT_INSET)
+                row()
+            }
+        }
+    }
+}
+
+/** Where a row's text starts: past the icon, as in [RangePropertyRow]. */
+private val ROW_TEXT_INSET = 52.dp
+
+/** The frame every settings row shares: its icon, its title with an optional [description] under it, and [trailing] at the end. */
+@Composable
+private fun SettingsRow(
+    icon: ImageVector,
+    title: String,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+    enabled: Boolean = true,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    val colors = MaterialTheme.colorScheme
+    val fade = if (enabled) 1f else 0.38f
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .padding(start = RangeSpace.s4, end = RangeSpace.s3),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = colors.onSurfaceVariant.copy(alpha = fade), modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface.copy(alpha = fade))
+            if (description != null) {
+                Text(description, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant.copy(alpha = fade))
+            }
+        }
+        trailing()
+    }
+}
+
+/** A settings row: icon, title and, if it has one, the current [value], opening whatever changes it. Longer words go in a [description] under the title. */
 @Composable
 fun RangeSettingRow(
     icon: ImageVector,
@@ -96,13 +140,15 @@ fun RangeSettingRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     value: String? = null,
+    description: String? = null,
 ) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = value?.let { { Text(it) } },
-        leadingContent = { Icon(icon, contentDescription = null) },
-        modifier = modifier.clickable(onClick = onClick),
-    )
+    if (value != null && description == null) {
+        RangePropertyRow(icon, title, value, onClick, modifier)
+    } else {
+        SettingsRow(icon, title, modifier.clickable(onClick = onClick), description) {
+            Icon(RangeIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
+        }
+    }
 }
 
 /** A settings row with a switch; the whole row toggles it. */
@@ -116,13 +162,15 @@ fun RangeSwitchRow(
     description: String? = null,
     enabled: Boolean = true,
 ) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = description?.let { { Text(it) } },
-        leadingContent = { Icon(icon, contentDescription = null) },
-        trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
-        modifier = modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
-    )
+    SettingsRow(
+        icon,
+        title,
+        modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
+        description,
+        enabled,
+    ) {
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
 }
 
 /**
@@ -166,39 +214,59 @@ fun RangeSettingsScreen(
     RangePage(title = stringResource(R.string.range_settings), onBack = onBack) {
         content()
         if (backup != null) {
-            item { RangeSectionHeader(stringResource(R.string.range_backup)) }
-            item { RangeSettingRow(RangeIcons.Save, stringResource(R.string.range_backup_export), onClick = backupActions.export) }
-            item { RangeSettingRow(RangeIcons.SettingsBackupRestore, stringResource(R.string.range_backup_restore), onClick = backupActions.restore) }
+            item {
+                RangeSettingsCard(
+                    stringResource(R.string.range_backup),
+                    listOf(
+                        { RangeSettingRow(RangeIcons.Save, stringResource(R.string.range_backup_export), onClick = backupActions.export) },
+                        { RangeSettingRow(RangeIcons.SettingsBackupRestore, stringResource(R.string.range_backup_restore), onClick = backupActions.restore) },
+                    ),
+                )
+            }
         }
-        item { RangeSectionHeader(strings.appearance) }
         item {
-            RangeSettingRow(RangeIcons.Brightness6, strings.theme, value = themeNames.getValue(appearance.theme), onClick = { choosing = Choice.Theme })
-        }
-        item {
-            RangeSwitchRow(
-                icon = RangeIcons.Palette,
-                title = strings.dynamicColor,
-                description = strings.dynamicColorHint,
-                checked = appearance.dynamicColor,
-                onCheckedChange = { onAppearanceChange(appearance.copy(dynamicColor = it)) },
+            RangeSettingsCard(
+                strings.appearance,
+                listOf(
+                    {
+                        RangeSettingRow(RangeIcons.Brightness6, strings.theme, value = themeNames.getValue(appearance.theme), onClick = { choosing = Choice.Theme })
+                    },
+                    {
+                        RangeSwitchRow(
+                            icon = RangeIcons.Palette,
+                            title = strings.dynamicColor,
+                            description = strings.dynamicColorHint,
+                            checked = appearance.dynamicColor,
+                            onCheckedChange = { onAppearanceChange(appearance.copy(dynamicColor = it)) },
+                        )
+                    },
+                    {
+                        RangeSwitchRow(
+                            icon = RangeIcons.DarkMode,
+                            title = strings.pureBlack,
+                            description = strings.pureBlackHint,
+                            checked = appearance.pureBlack,
+                            enabled = appearance.theme != ThemeMode.Light,
+                            onCheckedChange = { onAppearanceChange(appearance.copy(pureBlack = it)) },
+                        )
+                    },
+                ),
             )
         }
+        if (updates != null) item { UpdatesCard(updates, onChoose = { choosing = it }) }
         item {
-            RangeSwitchRow(
-                icon = RangeIcons.DarkMode,
-                title = strings.pureBlack,
-                description = strings.pureBlackHint,
-                checked = appearance.pureBlack,
-                enabled = appearance.theme != ThemeMode.Light,
-                onCheckedChange = { onAppearanceChange(appearance.copy(pureBlack = it)) },
+            RangeSettingsCard(
+                strings.general,
+                listOfNotNull<@Composable () -> Unit>(
+                    if (RangeLanguages.canChoose) {
+                        { RangeSettingRow(RangeIcons.Translate, strings.language, value = languageName, onClick = { choosing = Choice.Language }) }
+                    } else {
+                        null
+                    },
+                    { RangeSettingRow(RangeIcons.Info, strings.about, onClick = onOpenAbout) },
+                ),
             )
         }
-        if (updates != null) updatesSection(updates, onChoose = { choosing = it })
-        item { RangeSectionHeader(strings.general) }
-        if (RangeLanguages.canChoose) {
-            item { RangeSettingRow(RangeIcons.Translate, strings.language, value = languageName, onClick = { choosing = Choice.Language }) }
-        }
-        item { RangeSettingRow(RangeIcons.Info, strings.about, onClick = onOpenAbout) }
     }
 
     when (choosing) {
@@ -254,34 +322,46 @@ fun RangeSettingsScreen(
 private enum class Choice { Theme, Language, Channel, Install }
 
 /** Which channel, whether to ask before installing, and the installed version with what the updater is doing. */
-private fun LazyListScope.updatesSection(updates: RangeUpdatesUi, onChoose: (Choice) -> Unit) {
-    item { RangeSectionHeader(stringResource(R.string.range_updates)) }
-    item {
-        val value = if (updates.channel == UpdateChannel.Nightly) stringResource(R.string.range_updates_nightly_hint) else updates.channel.label()
-        RangeSettingRow(RangeIcons.SystemUpdate, stringResource(R.string.range_updates_channel), value = value, onClick = { onChoose(Choice.Channel) })
-    }
-    if (updates.channel != UpdateChannel.Off) {
-        item {
-            RangeSettingRow(RangeIcons.Download, stringResource(R.string.range_updates_install), value = updates.install.label(), onClick = { onChoose(Choice.Install) })
-        }
-    }
-    item {
-        val status = updates.status.text()
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.range_version, updates.version)) },
-            supportingContent = status?.let { { Text(it) } },
-            leadingContent = { Icon(RangeIcons.Info, contentDescription = null) },
-            trailingContent = when {
-                updates.channel == UpdateChannel.Off -> null
-                updates.status is UpdateStatus.Available -> {
-                    { FilledTonalButton(onClick = updates.onUpdate) { Text(stringResource(R.string.range_updates_update)) } }
+@Composable
+private fun UpdatesCard(updates: RangeUpdatesUi, onChoose: (Choice) -> Unit) {
+    val nightlyHint = stringResource(R.string.range_updates_nightly_hint).takeIf { updates.channel == UpdateChannel.Nightly }
+    RangeSettingsCard(
+        stringResource(R.string.range_updates),
+        listOfNotNull<@Composable () -> Unit>(
+            {
+                RangeSettingRow(
+                    RangeIcons.SystemUpdate,
+                    stringResource(R.string.range_updates_channel),
+                    value = updates.channel.label(),
+                    description = nightlyHint,
+                    onClick = { onChoose(Choice.Channel) },
+                )
+            },
+            if (updates.channel != UpdateChannel.Off) {
+                {
+                    RangeSettingRow(
+                        RangeIcons.Download,
+                        stringResource(R.string.range_updates_install),
+                        value = updates.install.label(),
+                        onClick = { onChoose(Choice.Install) },
+                    )
                 }
-                else -> {
-                    { TextButton(onClick = updates.onCheck, enabled = !updates.status.isBusy) { Text(stringResource(R.string.range_updates_check)) } }
+            } else {
+                null
+            },
+            {
+                SettingsRow(RangeIcons.Info, stringResource(R.string.range_version, updates.version), description = updates.status.text()) {
+                    when {
+                        updates.channel == UpdateChannel.Off -> Unit
+                        updates.status is UpdateStatus.Available -> FilledTonalButton(onClick = updates.onUpdate, shape = MaterialTheme.shapes.medium) {
+                            Text(stringResource(R.string.range_updates_update))
+                        }
+                        else -> TextButton(onClick = updates.onCheck, enabled = !updates.status.isBusy) { Text(stringResource(R.string.range_updates_check)) }
+                    }
                 }
             },
-        )
-    }
+        ),
+    )
 }
 
 @Composable
@@ -388,8 +468,15 @@ fun RangeAboutScreen(
                 Text(tagline, modifier = Modifier.padding(top = RangeSpace.s3), style = MaterialTheme.typography.bodyLarge)
             }
         }
-        item { RangeSettingRow(RangeIcons.Description, licenseTitle, value = appLicense.title, onClick = { onOpenLicense(appLicense) }) }
-        item { RangeSettingRow(RangeIcons.Info, componentsTitle, onClick = onOpenComponents) }
+        item {
+            RangeSettingsCard(
+                title = null,
+                listOf(
+                    { RangeSettingRow(RangeIcons.Description, licenseTitle, description = appLicense.title, onClick = { onOpenLicense(appLicense) }) },
+                    { RangeSettingRow(RangeIcons.Info, componentsTitle, onClick = onOpenComponents) },
+                ),
+            )
+        }
     }
 }
 
@@ -418,10 +505,21 @@ fun RangeComponentsScreen(
     onOpenLicense: (RangeLicense) -> Unit,
     components: List<RangeComponent> = RangeComponents,
 ) {
-    val by = components.map { stringResource(R.string.range_license_by, it.author, it.license.title) }
     RangePage(title = stringResource(R.string.range_licenses), onBack = onBack) {
-        items(components.size) { i ->
-            RangeSettingRow(RangeIcons.Description, components[i].name, value = by[i], onClick = { onOpenLicense(components[i].license) })
+        item {
+            RangeSettingsCard(
+                title = null,
+                components.map {
+                    {
+                        RangeSettingRow(
+                            RangeIcons.Description,
+                            it.name,
+                            description = stringResource(R.string.range_license_by, it.author, it.license.title),
+                            onClick = { onOpenLicense(it.license) },
+                        )
+                    }
+                },
+            )
         }
     }
 }

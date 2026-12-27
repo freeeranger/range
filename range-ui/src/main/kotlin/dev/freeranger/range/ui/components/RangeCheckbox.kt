@@ -66,8 +66,8 @@ fun RangeCheckbox(
     stepsDone: Int = if (checked) steps else 0,
 ) {
     val haptics = LocalHapticFeedback.current
-    val accent = MaterialTheme.colorScheme.primary
-    val onAccent = MaterialTheme.colorScheme.onPrimary
+    val accent = MaterialTheme.colorScheme.primaryFixed
+    val onAccent = MaterialTheme.colorScheme.onPrimaryFixed
     val idle = MaterialTheme.colorScheme.onSurfaceVariant.let { if (enabled) it else it.copy(alpha = 0.3f) }
 
     val fill by animateFloatAsState(

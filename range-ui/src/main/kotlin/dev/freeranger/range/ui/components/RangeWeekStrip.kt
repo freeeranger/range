@@ -83,7 +83,7 @@ fun RangeWeekStrip(
                         .wrapContentWidth(Alignment.Start)
                         .offset(x = x)
                         .width(cellWidth(maxWidth, 7, CELL_GAP))
-                        .background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium),
+                        .background(MaterialTheme.colorScheme.primaryFixed, MaterialTheme.shapes.medium),
                 )
             }
         Row(
@@ -126,13 +126,15 @@ private fun DayCell(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    // Faded, not disabled, unless it can't be picked: a past day in Tasks still opens.
-    val fade = if (faded && !selected) FADED_ALPHA else 1f
+    // Only a day that can't be picked looks disabled. One that has gone still opens, so its date
+    // steps back to the grey of the weekdays and no further.
     val content by animateColorAsState(
         when {
-            selected -> colors.onPrimary
+            selected -> colors.onPrimaryFixed
             today -> colors.primary
-            else -> colors.onSurface.copy(alpha = fade)
+            !enabled -> colors.onSurface.copy(alpha = DISABLED_ALPHA)
+            faded -> colors.onSurfaceVariant
+            else -> colors.onSurface
         },
         label = "dayContent",
     )
@@ -148,7 +150,7 @@ private fun DayCell(
         Text(
             weekday,
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) content else colors.onSurfaceVariant.copy(alpha = fade),
+            color = if (selected || !enabled) content else colors.onSurfaceVariant,
             maxLines = 1,
         )
         Text(
@@ -166,5 +168,5 @@ private fun DayCell(
     }
 }
 
-private const val FADED_ALPHA = 0.45f
+private const val DISABLED_ALPHA = 0.38f
 private val CELL_GAP = 4.dp

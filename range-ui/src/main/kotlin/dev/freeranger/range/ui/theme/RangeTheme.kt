@@ -89,7 +89,9 @@ fun RangeTheme(accent: RangeAccent, appearance: RangeAppearance = RangeAppearanc
     val context = LocalContext.current
     val colors = remember(accent, appearance, dark, context) {
         val base = when {
-            appearance.dynamicColor -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            // Material You's own accent is made to be read on and as text alike.
+            appearance.dynamicColor -> (if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context))
+                .let { it.copy(primaryFixed = it.primary, onPrimaryFixed = it.onPrimary) }
             dark -> accent.dark
             else -> accent.light
         }

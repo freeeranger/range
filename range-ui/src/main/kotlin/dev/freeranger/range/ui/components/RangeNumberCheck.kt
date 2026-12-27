@@ -49,10 +49,10 @@ fun RangeNumberCheck(
 ) {
     val haptics = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
-    val accent = colors.primary
+    val accent = colors.primaryFixed
     val container by animateColorAsState(if (checked) accent else accent.copy(alpha = 0f), label = "numberContainer")
     val ring by animateColorAsState(if (checked) accent else colors.outline, label = "numberRing")
-    val content by animateColorAsState(if (checked) colors.onPrimary else colors.onSurface, label = "numberContent")
+    val content by animateColorAsState(if (checked) colors.onPrimaryFixed else colors.onSurface, label = "numberContent")
 
     val pop = remember { Animatable(1f) }
     val burst = remember { Animatable(1f) }

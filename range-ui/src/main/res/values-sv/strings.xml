@@ -30,6 +30,9 @@
     <string name="range_backup_saved">Säkerhetskopian är sparad</string>
     <string name="range_backup_restored">Säkerhetskopian är återställd</string>
     <string name="range_drag">Dra för att flytta</string>
+    <string name="range_calendar_pick_month">Välj en annan månad</string>
+    <string name="range_previous">Föregående</string>
+    <string name="range_next">Nästa</string>
 
     <string name="range_updates">Uppdateringar</string>
     <string name="range_updates_channel">Uppdateringskanal</string>

@@ -10,21 +10,25 @@ import androidx.compose.ui.graphics.Color
  * An app's own colours, used unless Material You is turned on: one accent on neutral greys, in a
  * light and a dark variant. The greys are untinted, as in design tools: the page, raised cards on
  * it and fields in those cards, with the accent kept for what is selected or primary.
+ *
+ * `primary` is the accent as text, icons and lines on those greys; `primaryFixed` is it as a fill
+ * with `onPrimaryFixed` text on it, a shade deeper where white wouldn't be readable on the first.
  */
 @Immutable
 data class RangeAccent(val light: ColorScheme, val dark: ColorScheme)
 
 object RangeAccents {
-    /** A clear sky blue, the colour of a selection in a design tool. */
+    /** A clear sky blue, the colour of a selection in a design tool. White text needs it a shade deeper. */
     val Tasks = RangeAccent(
         light = rangeLight(
-            primary = Color(0xFF0C8CE9),
+            primary = Color(0xFF0870C6),
             container = Color(0xFFE5F4FF),
             onContainer = Color(0xFF0B4A7A),
         ),
         dark = rangeDark(
             primary = Color(0xFF0D99FF),
             onPrimary = Color.White,
+            fill = Color(0xFF0A78D4),
             container = Color(0xFF123A57),
             onContainer = Color(0xFFD6EDFF),
             selection = Color(0xFF123A57),
@@ -88,6 +92,8 @@ private fun rangeLight(primary: Color, container: Color, onContainer: Color) = l
     onPrimary = Color.White,
     primaryContainer = container,
     onPrimaryContainer = onContainer,
+    primaryFixed = primary,
+    onPrimaryFixed = Color.White,
     inversePrimary = container,
     secondary = primary,
     onSecondary = Color.White,
@@ -124,12 +130,22 @@ private fun rangeLight(primary: Color, container: Color, onContainer: Color) = l
     onErrorContainer = Color(0xFF7A1A08),
 )
 
-private fun rangeDark(primary: Color, onPrimary: Color, container: Color, onContainer: Color, selection: Color) = darkColorScheme(
+private fun rangeDark(
+    primary: Color,
+    onPrimary: Color,
+    container: Color,
+    onContainer: Color,
+    selection: Color,
+    fill: Color = primary,
+) = darkColorScheme(
     primary = primary,
     onPrimary = onPrimary,
     primaryContainer = container,
     onPrimaryContainer = onContainer,
-    inversePrimary = container,
+    primaryFixed = fill,
+    onPrimaryFixed = onPrimary,
+    // The snackbar: a raised grey with its action in the accent's pale tint, not a white slab.
+    inversePrimary = onContainer,
     secondary = primary,
     onSecondary = onPrimary,
     // Selected segments, chips and tabs: raised in grey, not tinted.
@@ -146,8 +162,8 @@ private fun rangeDark(primary: Color, onPrimary: Color, container: Color, onCont
     surfaceVariant = Color(0xFF383838),
     onSurfaceVariant = Color(0xFFA3A3A3),
     surfaceTint = Color.Transparent,
-    inverseSurface = Color(0xFFF5F5F5),
-    inverseOnSurface = Color(0xFF1E1E1E),
+    inverseSurface = Color(0xFF404040),
+    inverseOnSurface = Color.White,
     surfaceBright = Color(0xFF383838),
     surfaceDim = Color(0xFF1E1E1E),
     surfaceContainerLowest = Color(0xFF181818),

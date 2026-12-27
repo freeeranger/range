@@ -31,6 +31,9 @@
     <string name="range_backup_saved">Backup saved</string>
     <string name="range_backup_restored">Backup restored</string>
     <string name="range_drag">Drag to reorder</string>
+    <string name="range_calendar_pick_month">Pick another month</string>
+    <string name="range_previous">Previous</string>
+    <string name="range_next">Next</string>
 
     <string name="range_updates">Updates</string>
     <string name="range_updates_channel">Update channel</string>

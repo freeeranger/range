@@ -53,7 +53,8 @@ fun RangeSectionHeader(text: String, modifier: Modifier = Modifier, color: Color
 
 /**
  * A number with minus and plus buttons, for small counts like "every 2 weeks". Material has none.
- * [filled] buttons stand out on their own; plain ones sit quietly in a list of them.
+ * [filled] buttons stand out on their own; plain ones sit quietly in a list of them. [text] shows
+ * the number with its unit, "2 weeks".
  */
 @Composable
 fun RangeStepper(
@@ -64,18 +65,24 @@ fun RangeStepper(
     modifier: Modifier = Modifier,
     range: IntRange = 1..99,
     filled: Boolean = true,
+    text: String? = null,
 ) {
     @Composable
     fun Step(onClick: () -> Unit, enabled: Boolean, content: @Composable () -> Unit) =
-        if (filled) FilledTonalIconButton(onClick = onClick, enabled = enabled, content = content) else IconButton(onClick = onClick, enabled = enabled, content = content)
+        if (filled) {
+            FilledTonalIconButton(onClick = onClick, enabled = enabled, shape = MaterialTheme.shapes.medium, content = content)
+        } else {
+            IconButton(onClick = onClick, enabled = enabled, content = content)
+        }
 
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         Step(onClick = { onValueChange(value - 1) }, enabled = value > range.first) {
             Icon(RangeIcons.Remove, contentDescription = decreaseDescription)
         }
         Text(
-            text = value.toString(),
-            modifier = Modifier.widthIn(min = 40.dp),
+            text = text ?: value.toString(),
+            // Wide enough that the buttons stay put under the thumb as the number grows.
+            modifier = Modifier.widthIn(min = if (text == null) 40.dp else 92.dp),
             style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
             textAlign = TextAlign.Center,
         )

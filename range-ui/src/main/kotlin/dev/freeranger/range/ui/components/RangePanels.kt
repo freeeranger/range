@@ -39,6 +39,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -174,29 +177,38 @@ fun RangePropertyRow(icon: ImageVector, label: String, value: String, onClick: (
 /**
  * A segmented control on a grey track: the chosen segment is raised in a lighter grey that slides
  * to whichever is picked. Material's segmented buttons are outlined pills; this is the flatter
- * kind design tools use.
+ * kind design tools use. A negative [selected] leaves every segment unpicked. On something already
+ * grey, like a sheet, pass a lighter [track].
  */
 @Composable
-fun RangeSegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun RangeSegmentedControl(
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    track: Color = MaterialTheme.colorScheme.surfaceContainer,
+) {
     val colors = MaterialTheme.colorScheme
     val thumb = RoundedCornerShape(8.dp)
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
-            .background(colors.surfaceContainer)
+            .background(track)
             .padding(3.dp),
     ) {
         val width = cellWidth(maxWidth, options.size, 0.dp)
-        val x by animateDpAsState(cellOffset(maxWidth, options.size, 0.dp, selected), RangeMotion.slide(), label = "segmentThumb")
-        Box(
-            Modifier
-                .offset(x = x)
-                .width(width)
-                .height(36.dp)
-                .shadow(2.dp, thumb)
-                .background(colors.secondaryContainer, thumb),
-        )
+        val x by animateDpAsState(cellOffset(maxWidth, options.size, 0.dp, selected.coerceAtLeast(0)), RangeMotion.slide(), label = "segmentThumb")
+        if (selected >= 0) {
+            Box(
+                Modifier
+                    .offset(x = x)
+                    .width(width)
+                    .height(36.dp)
+                    .shadow(2.dp, thumb)
+                    .background(colors.secondaryContainer, thumb),
+            )
+        }
         Row(Modifier.fillMaxWidth().selectableGroup()) {
             options.forEachIndexed { index, option ->
                 val on = index == selected
@@ -213,7 +225,7 @@ fun RangeSegmentedControl(options: List<String>, selected: Int, onSelect: (Int) 
                         .selectable(selected = on, role = Role.Tab, onClick = { onSelect(index) }),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(option, style = MaterialTheme.typography.labelLarge, color = text, maxLines = 1)
+                    Text(option, style = MaterialTheme.typography.labelLarge, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -232,10 +244,10 @@ fun RangeFloatingButton(icon: ImageVector, text: String, onClick: () -> Unit, mo
     Row(
         modifier
             .rangePressScale(interactions)
-            .shadow(10.dp, shape, ambientColor = colors.primary, spotColor = colors.primary)
+            .shadow(10.dp, shape, ambientColor = colors.primaryFixed, spotColor = colors.primaryFixed)
             .clip(shape)
-            .background(colors.primary)
-            .clickable(interactions, ripple(color = colors.onPrimary), role = Role.Button, onClick = onClick)
+            .background(colors.primaryFixed)
+            .clickable(interactions, ripple(color = colors.onPrimaryFixed), role = Role.Button, onClick = onClick)
             .semantics { contentDescription = text }
             .height(56.dp)
             .animateContentSize(RangeMotion.slide())
@@ -244,7 +256,7 @@ fun RangeFloatingButton(icon: ImageVector, text: String, onClick: () -> Unit, mo
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(24.dp))
+        Icon(icon, contentDescription = null, tint = colors.onPrimaryFixed, modifier = Modifier.size(24.dp))
         AnimatedVisibility(
             expanded,
             enter = fadeIn(RangeMotion.fade()) + expandHorizontally(RangeMotion.slide(), expandFrom = Alignment.Start),
@@ -254,7 +266,7 @@ fun RangeFloatingButton(icon: ImageVector, text: String, onClick: () -> Unit, mo
                 text,
                 modifier = Modifier.padding(start = 8.dp, end = 6.dp).clearAndSetSemantics {},
                 style = MaterialTheme.typography.titleMedium,
-                color = colors.onPrimary,
+                color = colors.onPrimaryFixed,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -283,11 +295,18 @@ fun RangeMainButton(
     }
     val interactions = remember { MutableInteractionSource() }
     val size = modifier.rangePressScale(interactions).fillMaxWidth().height(52.dp)
+    val filled = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryFixed, contentColor = MaterialTheme.colorScheme.onPrimaryFixed)
     if (outlined) {
         OutlinedButton(onClick = onClick, modifier = size, enabled = enabled, shape = shape, interactionSource = interactions, content = inner)
     } else {
-        Button(onClick = onClick, modifier = size, enabled = enabled, shape = shape, colors = ButtonDefaults.buttonColors(), interactionSource = interactions, content = inner)
+        Button(onClick = onClick, modifier = size, enabled = enabled, shape = shape, colors = filled, interactionSource = interactions, content = inner)
     }
+}
+
+/** Material's snackbar in a card's shape and lifted off the page, for a [RangeFloatingButton] to sit under. */
+@Composable
+fun RangeSnackbarHost(state: SnackbarHostState, modifier: Modifier = Modifier) {
+    SnackbarHost(state, modifier) { Snackbar(it, shape = MaterialTheme.shapes.large) }
 }
 
 /**
