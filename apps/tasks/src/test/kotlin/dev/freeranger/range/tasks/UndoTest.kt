@@ -17,8 +17,11 @@ import dev.freeranger.range.tasks.data.Schedule
 import dev.freeranger.range.tasks.ui.common.TaskFormat
 import dev.freeranger.range.ui.theme.RangeAccents
 import dev.freeranger.range.ui.theme.RangeTheme
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -32,7 +35,7 @@ import java.time.LocalDate
 
 /** The whole app, on its real database: whatever was ticked off or deleted, the list offers it back. */
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w412dp-h915dp")
+@Config(application = TasksApplication::class, qualifiers = "w412dp-h915dp")
 class UndoTest {
     @get:Rule
     val compose = createComposeRule()
@@ -59,6 +62,10 @@ class UndoTest {
         }
         settle()
     }
+
+    /** What the app still has running would otherwise fail the next test. */
+    @After
+    fun stop() = runBlocking { container.scope.coroutineContext.job.cancelAndJoin() }
 
     @Test
     fun `three ticks in a row can all be undone`() {

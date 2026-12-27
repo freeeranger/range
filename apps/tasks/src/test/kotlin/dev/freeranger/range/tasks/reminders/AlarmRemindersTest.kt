@@ -11,14 +11,18 @@ import dev.freeranger.range.tasks.data.Repeat
 import dev.freeranger.range.tasks.data.Schedule
 import dev.freeranger.range.tasks.data.Task
 import dev.freeranger.range.tasks.data.withSchedule
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -44,6 +48,12 @@ class AlarmRemindersTest {
 
     @Before
     fun allow() = shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+    /** What the app still has running, in the one test that starts it, would otherwise fail the next test. */
+    @After
+    fun stop() {
+        (context as? TasksApplication)?.let { app -> runBlocking { app.container.scope.coroutineContext.job.cancelAndJoin() } }
+    }
 
     private fun nextAlarm(): LocalDateTime? = alarms.scheduledAlarms.singleOrNull()?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it.triggerAtMs), zone) }
 
@@ -158,6 +168,7 @@ class AlarmRemindersTest {
 
     /** The button's own broadcast, through the app's receiver and database. */
     @Test
+    @Config(application = TasksApplication::class)
     fun `tapping Snooze sets the reminder to come back`() {
         val repository = (context as TasksApplication).container.repository
         val today = LocalDate.now()
