@@ -8,10 +8,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.freeranger.range.calc.LocalAppContainer
 import dev.freeranger.range.calc.R
 import dev.freeranger.range.calc.math.Rates
-import dev.freeranger.range.ui.components.RangeSectionHeader
 import dev.freeranger.range.ui.icons.RangeIcons
 import dev.freeranger.range.ui.settings.RangeAppearance
 import dev.freeranger.range.ui.settings.RangeSettingRow
+import dev.freeranger.range.ui.settings.RangeSettingsCard
 import dev.freeranger.range.ui.settings.RangeSettingsScreen
 import kotlinx.coroutines.launch
 
@@ -48,13 +48,17 @@ fun CalcSettingsScreen(
         onBack = onBack,
         onOpenAbout = onOpenAbout,
         content = {
-            item { RangeSectionHeader(stringResource(R.string.settings_currencies)) }
             item {
-                RangeSettingRow(
-                    RangeIcons.CurrencyExchange,
-                    stringResource(R.string.settings_rates),
-                    value = rates.date?.let { stringResource(R.string.settings_rates_value, format.day(it)) },
-                    onClick = onRefreshRates,
+                RangeSettingsCard(
+                    stringResource(R.string.settings_currencies),
+                    listOf {
+                        RangeSettingRow(
+                            RangeIcons.CurrencyExchange,
+                            stringResource(R.string.settings_rates),
+                            description = rates.date?.let { stringResource(R.string.settings_rates_value, format.day(it)) },
+                            onClick = onRefreshRates,
+                        )
+                    },
                 )
             }
         },
