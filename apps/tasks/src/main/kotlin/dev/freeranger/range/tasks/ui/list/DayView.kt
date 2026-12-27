@@ -4,17 +4,19 @@ import dev.freeranger.range.tasks.data.Completion
 import dev.freeranger.range.tasks.data.RepeatUnit
 import dev.freeranger.range.tasks.data.Task
 import dev.freeranger.range.tasks.data.days
+import dev.freeranger.range.tasks.data.leaveGoneDay
 import dev.freeranger.range.tasks.data.occursOn
 import dev.freeranger.range.tasks.data.wasDueOn
 import java.time.LocalDate
 import java.time.LocalTime
 
 /**
- * What the list shows for one day. Today has every section. A later day lists what falls on it,
- * including each repeat of a repeating task, which can't be ticked off early, and every undated
- * task: those stay on every day until they're done. An earlier day lists what was ticked off on
- * it, and what was due then but [missed], which can still be ticked off for that day; a day that
- * went by part done is missed too, with its ticks in [missedTicks].
+ * What the list shows for one day. Today has every section, and is the only day with the undated
+ * tasks, so other days show just what belongs to them. A later day lists what falls on it,
+ * including each repeat of a repeating task, and what was already done for it early. An earlier
+ * day lists what was ticked off on it, and what was due then but [missed], which can still be
+ * ticked off for that day; a day that went by part done is missed too, with its ticks in [missedTicks].
+ * Every day lists the repeats [skipped] on it, so that can be taken back.
  */
 data class DayView(
     val missed: List<Task> = emptyList(),
@@ -24,15 +26,22 @@ data class DayView(
     val due: List<Task> = emptyList(),
     val anytime: List<Task> = emptyList(),
     val completed: List<Task> = emptyList(),
+    val skipped: List<Task> = emptyList(),
 ) {
     val hasOpenTasks: Boolean get() = overdue.isNotEmpty() || due.isNotEmpty() || anytime.isNotEmpty()
 }
 
-fun dayView(tasks: List<Task>, completions: List<Completion>, day: LocalDate, today: LocalDate): DayView {
+fun dayView(stored: List<Task>, completions: List<Completion>, day: LocalDate, today: LocalDate): DayView {
+    // A repeat whose day is over shows on its new one at once, before the database has moved it there.
+    val tasks = stored.map { it.leaveGoneDay(today) ?: it }
+    return sections(tasks, completions, day, today).copy(skipped = tasks.filter { it.repeat != null && day in it.repeat.skipped }.sortedBy { it.createdAt })
+}
+
+private fun sections(tasks: List<Task>, completions: List<Completion>, day: LocalDate, today: LocalDate): DayView {
     if (day > today) {
         return DayView(
             due = tasks.filter { it.occursOn(day) }.sortedWith(timeOrder),
-            anytime = tasks.filter { it.dueDate == null && !it.isCompleted }.sortedBy { it.createdAt },
+            completed = completedOn(day, tasks, completions),
         )
     }
     if (day < today) {
@@ -86,7 +95,24 @@ fun markedDays(tasks: List<Task>, completions: List<Completion>, today: LocalDat
     }
 }
 
-private val Task.isEveryDay: Boolean get() = repeat?.let { it.unit == RepeatUnit.Day && it.every == 1 } == true
+private val Task.isEveryDay: Boolean get() = repeat?.let { it.unit == RepeatUnit.Day && it.every == 1 && !it.afterDone } == true
+
+/**
+ * What's coming: each of the [days] with something on it, soonest first. Tasks repeated [everyDay]
+ * would fill them all, so those are listed once instead.
+ */
+data class Upcoming(val everyDay: List<Task> = emptyList(), val days: List<Pair<LocalDate, List<Task>>> = emptyList()) {
+    val isEmpty: Boolean get() = everyDay.isEmpty() && days.isEmpty()
+}
+
+/** What falls on the days from [from] to [until] that are still to come; today has its own page. */
+fun upcoming(stored: List<Task>, today: LocalDate, from: LocalDate, until: LocalDate): Upcoming {
+    val start = maxOf(from, today.plusDays(1))
+    val falling = stored.map { it.leaveGoneDay(today) ?: it }.associateWith { task -> task.days(until).filter { it >= start } }.filterValues { it.isNotEmpty() }
+    val (daily, others) = falling.keys.partition { it.isEveryDay }
+    val days = others.flatMap { task -> falling.getValue(task).map { it to task } }.groupBy({ it.first }, { it.second })
+    return Upcoming(daily.sortedWith(timeOrder), days.toSortedMap().map { (day, tasks) -> day to tasks.sortedWith(timeOrder) })
+}
 
 /** Soonest first; all-day before timed on the same day; oldest first after that. */
 private val dueOrder = compareBy<Task, LocalDate?>(nullsLast()) { it.dueDate }

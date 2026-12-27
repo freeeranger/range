@@ -117,4 +117,23 @@ class MigrationTest {
         assertEquals(listOf(Triple(1L, 3L, 3L), Triple(2L, 1L, 1L)), rows)
         connection.close()
     }
+
+    @Test
+    fun `5 to 6 keeps each time a tick of its own, and every task reminding`() = runTest {
+        helper.createDatabase(5).apply {
+            execSQL(
+                "INSERT INTO tasks (id, title, details, dueDate, times, doneCount, lastTickAt, repeat, occurrence, completedAt, lastDoneAt, lastDoneDay, createdAt) VALUES " +
+                    "(1, 'Take vitamins', '', 20385, '08:00,20:00', 1, 9, '{}', 2, NULL, 5, 20384, 0)",
+            )
+            close()
+        }
+
+        val connection = helper.runMigrationsAndValidate(6)
+        connection.prepare("SELECT title, doneCount, tickOnce, remind FROM tasks").use {
+            it.step()
+            assertEquals("Take vitamins", it.getText(0))
+            assertEquals(listOf(1L, 0L, 1L), listOf(it.getLong(1), it.getLong(2), it.getLong(3)))
+        }
+        connection.close()
+    }
 }

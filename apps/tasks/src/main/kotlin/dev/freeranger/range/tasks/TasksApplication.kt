@@ -5,6 +5,7 @@ import android.content.Context
 import dev.freeranger.range.tasks.data.TaskRepository
 import dev.freeranger.range.tasks.data.TasksDatabase
 import dev.freeranger.range.tasks.data.TasksPreferences
+import dev.freeranger.range.tasks.data.UndoStack
 import dev.freeranger.range.tasks.reminders.AlarmReminders
 import dev.freeranger.range.tasks.reminders.TaskNotifications
 import dev.freeranger.range.ui.settings.RangeAppearanceStore
@@ -24,8 +25,9 @@ class AppContainer(context: Context) {
     val preferences = TasksPreferences(context)
     val repository = TaskRepository(
         dao = TasksDatabase.create(context).tasks(),
-        reminders = AlarmReminders(context, allDayAt = { preferences.allDayReminder.first() }),
+        reminders = AlarmReminders(context, allDayAt = { preferences.allDayReminder.first() }, snoozeFor = { preferences.snooze.first() }),
     )
+    val undo = UndoStack(repository)
 }
 
 class TasksApplication : Application() {
@@ -38,7 +40,7 @@ class TasksApplication : Application() {
         RangeUpdates.start(this, app = "tasks", accent = RangeAccents.Tasks)
         container = AppContainer(this)
         TaskNotifications.createChannel(this)
-        // Cheap, and repairs any alarm the system dropped while the app wasn't running.
-        container.scope.launch { container.repository.syncAllReminders() }
+        // Cheap, and makes up for any alarm the system dropped while the app wasn't running.
+        container.scope.launch { container.repository.catchUpReminders() }
     }
 }

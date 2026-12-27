@@ -5,7 +5,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,33 +23,41 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,36 +65,47 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.freeranger.range.tasks.LocalAllDayReminder
 import dev.freeranger.range.tasks.LocalAppContainer
 import dev.freeranger.range.tasks.R
 import dev.freeranger.range.tasks.data.Schedule
 import dev.freeranger.range.tasks.data.Task
+import dev.freeranger.range.tasks.ui.common.AskToNotifyOnLaunch
+import dev.freeranger.range.tasks.ui.common.OfferUndo
 import dev.freeranger.range.tasks.ui.common.TaskFormat
+import dev.freeranger.range.tasks.ui.common.rememberNotificationPermissionRequest
 import dev.freeranger.range.tasks.ui.common.rememberNow
 import dev.freeranger.range.tasks.ui.common.rememberTaskFormat
+import dev.freeranger.range.ui.components.RangeBarTitle
 import dev.freeranger.range.ui.components.RangeCardMargin
 import dev.freeranger.range.ui.components.RangeCheckbox
-import dev.freeranger.range.ui.components.RangeDatePickerDialog
 import dev.freeranger.range.ui.components.RangeDayPager
 import dev.freeranger.range.ui.components.RangeDays
 import dev.freeranger.range.ui.components.RangeFloatingButton
 import dev.freeranger.range.ui.components.RangeSectionHeader
+import dev.freeranger.range.ui.components.RangeSnackbarHost
+import dev.freeranger.range.ui.components.RangeTopBar
 import dev.freeranger.range.ui.components.RangeWeekStrip
 import dev.freeranger.range.ui.components.rangeCardItem
 import dev.freeranger.range.ui.icons.RangeIcons
@@ -92,57 +115,31 @@ import dev.freeranger.range.ui.theme.RangeSpace
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.TemporalAdjusters
+import kotlin.math.roundToInt
 
-/**
- * [deleting] is a task just deleted from its page, to delete here so the snackbar can offer Undo;
- * [onDeleted] says it's done. [showDay] is a day picked on a task's page, to go to; [onDayShown] says it's done.
- */
+/** [showDay] is a day picked in a task's history or among the upcoming ones, to go to; [onDayShown] says it's done. */
 @Composable
 fun TaskListRoute(
     onOpenTask: (Long) -> Unit,
+    onOpenUpcoming: (LocalDate) -> Unit,
     onOpenSettings: () -> Unit,
-    deleting: Long? = null,
-    onDeleted: () -> Unit = {},
     showDay: LocalDate? = null,
     onDayShown: () -> Unit = {},
 ) {
     val container = LocalAppContainer.current
-    val viewModel = viewModel { TaskListViewModel(container.repository) }
+    val viewModel = viewModel { TaskListViewModel(container.repository, container.undo) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    val resources = LocalContext.current.resources
     val now = rememberNow()
+    val usualTime = LocalAllDayReminder.current
+    val askToNotify = rememberNotificationPermissionRequest()
 
-    // At launch and each midnight: a repeat left part done moves on to its new day.
+    // At launch and each midnight: a repeat whose day is over moves on to its new one.
     LaunchedEffect(now.toLocalDate()) { viewModel.leaveGoneDays() }
 
-    // Every tick gets an Undo, as in Google Tasks: the one way to take back any tick.
-    LaunchedEffect(viewModel) {
-        viewModel.ticked.collect { ticked ->
-            val (before, after) = ticked
-            val message = if (after.doneCount > before.doneCount && after.doneCount < after.steps) {
-                resources.getString(R.string.snackbar_progress, after.title, after.doneCount, after.steps)
-            } else {
-                resources.getString(R.string.snackbar_done, after.title)
-            }
-            snackbar.currentSnackbarData?.dismiss()
-            val result = snackbar.showSnackbar(message, actionLabel = resources.getString(R.string.snackbar_undo), duration = SnackbarDuration.Short)
-            if (result == SnackbarResult.ActionPerformed) viewModel.undo(ticked)
-        }
-    }
-    LaunchedEffect(viewModel) {
-        viewModel.deleted.collect { deleted ->
-            snackbar.currentSnackbarData?.dismiss()
-            val message = resources.getString(R.string.snackbar_deleted, deleted.task.title)
-            val result = snackbar.showSnackbar(message, actionLabel = resources.getString(R.string.snackbar_undo), duration = SnackbarDuration.Short)
-            if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete(deleted)
-        }
-    }
-    LaunchedEffect(deleting) {
-        if (deleting == null) return@LaunchedEffect
-        viewModel.delete(deleting)
-        onDeleted()
-    }
+    AskToNotifyOnLaunch(remember(state.tasks) { state.tasks.any { it.nextReminder(now, usualTime) != null } })
+
+    OfferUndo(snackbar)
 
     TaskListScreen(
         state = state,
@@ -151,16 +148,22 @@ fun TaskListRoute(
         showDay = showDay,
         onDayShown = onDayShown,
         actions = TaskListActions(
-            add = viewModel::add,
+            add = { title, details, schedule ->
+                viewModel.add(title, details, schedule)
+                if (schedule?.willRemind(now, usualTime) == true) askToNotify()
+            },
             check = viewModel::check,
-            reopen = viewModel::reopen,
+            untick = viewModel::untick,
+            skip = viewModel::skip,
+            unskip = viewModel::unskip,
             open = onOpenTask,
+            openUpcoming = onOpenUpcoming,
             openSettings = onOpenSettings,
         ),
     )
 }
 
-/** Everything the list can ask for, so the screen takes one parameter instead of six. */
+/** Everything the list can ask for, so the screen takes one parameter instead of five. */
 data class TaskListActions(
     val add: (title: String, details: String, schedule: Schedule?) -> Unit = { _, _, _ -> },
     /**
@@ -168,8 +171,15 @@ data class TaskListActions(
      * a moment, so its row can show it before moving on.
      */
     val check: (id: Long, day: LocalDate?, finishes: Boolean) -> Unit = { _, _, _ -> },
-    val reopen: (id: Long) -> Unit = {},
+    /** Takes back the last tick of a task finished on [day]. */
+    val untick: (id: Long, day: LocalDate) -> Unit = { _, _ -> },
+    /** Leaves out a repeat's missed day. */
+    val skip: (id: Long, day: LocalDate) -> Unit = { _, _ -> },
+    /** Puts a skipped day back. */
+    val unskip: (id: Long, day: LocalDate) -> Unit = { _, _ -> },
     val open: (id: Long) -> Unit = {},
+    /** Opens the coming days, on the month of the [day][LocalDate] on show. */
+    val openUpcoming: (day: LocalDate) -> Unit = {},
     val openSettings: () -> Unit = {},
 )
 
@@ -177,9 +187,8 @@ data class TaskListActions(
  * The task list for one day at a time: today by default, with a week strip above and the list
  * swiped sideways a day at a time. Today shows overdue, today's and undated tasks; later days
  * show what falls on them; earlier days show what was ticked off on them, and what was missed,
- * which can still be ticked off for that day.
+ * which can still be ticked off for that day. The strip slides away while a long list scrolls on.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaskListScreen(
     state: TaskListState,
@@ -191,7 +200,7 @@ fun TaskListScreen(
     onDayShown: () -> Unit = {},
     initiallySelected: LocalDate? = null,
     initiallyAdding: Boolean = false,
-    initiallyShowingCompleted: Boolean = false,
+    initiallyShowingDone: Boolean = false,
 ) {
     val format = rememberTaskFormat()
     val today = now.toLocalDate()
@@ -204,9 +213,9 @@ fun TaskListScreen(
         select(showDay)
         onDayShown()
     }
+    val draft = rememberNewTaskDraft(day)
     var adding by rememberSaveable { mutableStateOf(initiallyAdding) }
-    var pickingDate by rememberSaveable { mutableStateOf(false) }
-    var showCompleted by rememberSaveable { mutableStateOf(initiallyShowingCompleted) }
+    var showDone by rememberSaveable { mutableStateOf(initiallyShowingDone) }
 
     // The selected week and the ones either side, which show while swiping.
     val week = day.with(TemporalAdjusters.previousOrSame(format.firstDayOfWeek))
@@ -226,103 +235,122 @@ fun TaskListScreen(
             }
         }
     }
-    LaunchedEffect(day) { buttonExpanded = true }
+    val strip = remember { FoldingStrip() }
+    LaunchedEffect(day) {
+        buttonExpanded = true
+        strip.show()
+    }
 
-    val colors = MaterialTheme.colorScheme
     // A surface, so text on the page takes the theme's colour.
-    Surface(modifier.fillMaxSize(), color = colors.background) {
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(
-                Modifier.fillMaxWidth().height(48.dp).padding(horizontal = RangeSpace.s1),
-                verticalAlignment = Alignment.CenterVertically,
+    Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+            Column(Modifier.fillMaxSize()) {
+                RangeTopBar(
+                    actions = {
+                        AnimatedVisibility(day != today, enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut() + scaleOut(targetScale = 0.9f)) {
+                            TextButton(onClick = { picked = null }) { Text(stringResource(R.string.date_today)) }
+                        }
+                        IconButton(onClick = { actions.openUpcoming(day) }) {
+                            Icon(RangeIcons.CalendarMonth, contentDescription = stringResource(R.string.upcoming_title))
+                        }
+                        IconButton(onClick = actions.openSettings) {
+                            Icon(RangeIcons.Settings, contentDescription = stringResource(R.string.settings_title))
+                        }
+                    },
+                ) {
+                    // The day's name rolls up to a later day and down to an earlier one.
+                    AnimatedContent(day, transitionSpec = { rollBy() using SizeTransform(clip = false) }, label = "dayTitle") { shown ->
+                        RangeBarTitle(format.dayTitle(shown, today), subtitle = format.daySubtitle(shown, today))
+                    }
+                }
+                RangeWeekStrip(
+                    selected = day,
+                    today = today,
+                    firstDayOfWeek = format.firstDayOfWeek,
+                    onSelect = select,
+                    label = { format.weekdayShort(it) },
+                    describe = { format.header(it) },
+                    marked = { it in marked },
+                    modifier = Modifier.folds(strip).padding(top = RangeSpace.s2, bottom = RangeSpace.s1),
+                )
+                RangeDayPager(selected = day, onSelect = select, modifier = Modifier.fillMaxSize().nestedScroll(scrolling).nestedScroll(strip)) { page ->
+                    val view = remember(state.tasks, state.completions, page, today) { dayView(state.tasks, state.completions, page, today) }
+                    val list = rememberLazyListState()
+                    if (page == day) SideEffect { strip.list = list }
+                    DayList(
+                        day = page,
+                        view = view,
+                        state = state,
+                        now = now,
+                        format = format,
+                        actions = actions,
+                        showDone = showDone,
+                        onToggleDone = { showDone = !showDone },
+                        listState = list,
+                    )
+                }
+            }
+            Column(
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = RangeSpace.s4),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(Modifier.weight(1f))
-                AnimatedVisibility(day != today, enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut() + scaleOut(targetScale = 0.9f)) {
-                    TextButton(onClick = { picked = null }) { Text(stringResource(R.string.date_today)) }
-                }
-                IconButton(onClick = { pickingDate = true }) {
-                    Icon(RangeIcons.CalendarMonth, contentDescription = stringResource(R.string.action_go_to_date))
-                }
-                IconButton(onClick = actions.openSettings) {
-                    Icon(RangeIcons.Settings, contentDescription = stringResource(R.string.settings_title))
-                }
-            }
-            // The day's name rolls up to a later day and down to an earlier one.
-            AnimatedContent(day, transitionSpec = { rollBy() using SizeTransform(clip = false) }, label = "dayTitle") { shown ->
-                Column {
-                    Text(
-                        if (shown == today) stringResource(R.string.date_today) else format.day(shown, today),
-                        modifier = Modifier.padding(horizontal = RangeSpace.s4 + 2.dp).semantics { heading() },
-                        style = MaterialTheme.typography.headlineLarge,
-                    )
-                    Text(
-                        format.header(shown),
-                        modifier = Modifier.padding(horizontal = RangeSpace.s4 + 2.dp).padding(top = 2.dp),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
-            }
-            RangeWeekStrip(
-                selected = day,
-                today = today,
-                firstDayOfWeek = format.firstDayOfWeek,
-                onSelect = select,
-                label = { format.weekdayShort(it) },
-                describe = { format.header(it) },
-                marked = { it in marked },
-                modifier = Modifier.padding(top = RangeSpace.s4, bottom = RangeSpace.s1),
-            )
-            RangeDayPager(selected = day, onSelect = select, modifier = Modifier.fillMaxSize().nestedScroll(scrolling)) { page ->
-                val view = remember(state.tasks, state.completions, page, today) { dayView(state.tasks, state.completions, page, today) }
-                DayList(
-                    day = page,
-                    view = view,
-                    state = state,
-                    now = now,
-                    format = format,
-                    actions = actions,
-                    showCompleted = showCompleted,
-                    onToggleCompleted = { showCompleted = !showCompleted },
-                    // Leaves room for the + button over the end of the list.
-                    contentPadding = PaddingValues(bottom = 112.dp),
+                RangeSnackbarHost(snackbar)
+                RangeFloatingButton(
+                    RangeIcons.Add,
+                    stringResource(R.string.tasks_add),
+                    onClick = {
+                        // On another day's page it's for that day: a gone day's can then be ticked off there.
+                        draft.open(day)
+                        adding = true
+                    },
+                    expanded = buttonExpanded,
                 )
             }
         }
-        Column(
-            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = RangeSpace.s4),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            SnackbarHost(snackbar)
-            RangeFloatingButton(RangeIcons.Add, stringResource(R.string.tasks_add), onClick = { adding = true }, expanded = buttonExpanded)
-        }
-    }
     }
 
-    if (adding) {
-        NewTaskSheet(
-            today = today,
-            // Added on another day's page, it's for that day: a gone day's can then be ticked off there.
-            initialDate = day.takeIf { it != today },
-            onSave = actions.add,
-            onDismiss = { adding = false },
-            autoFocus = !initiallyAdding,
-        )
+    if (adding) NewTaskSheet(draft, now, onSave = actions.add, onDismiss = { adding = false }, autoFocus = !initiallyAdding)
+}
+
+/**
+ * Folds the week strip away under the bar as the list scrolls on, and brings it back as soon as
+ * the list is scrolled back. Only a list too long for the screen folds it: a short one has no
+ * use for the room.
+ */
+@Stable
+private class FoldingStrip : NestedScrollConnection {
+    var height = 0
+    var offset by mutableFloatStateOf(0f)
+        private set
+
+    /** The list on the page shown. */
+    var list: LazyListState? = null
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (available.y < 0 && list?.let { it.canScrollForward || it.canScrollBackward } != true) return Offset.Zero
+        val was = offset
+        offset = (offset + available.y).coerceIn(-height.toFloat(), 0f)
+        return Offset(0f, offset - was)
     }
 
-    if (pickingDate) {
-        RangeDatePickerDialog(
-            initial = day,
-            locale = format.locale,
-            confirmText = stringResource(R.string.dialog_ok),
-            dismissText = stringResource(R.string.dialog_cancel),
-            onConfirm = {
-                select(it)
-                pickingDate = false
-            },
-            onDismiss = { pickingDate = false },
-        )
+    // Never left half folded.
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        settle(if (offset < -height / 2f) -height.toFloat() else 0f)
+        return Velocity.Zero
+    }
+
+    suspend fun show() = settle(0f)
+
+    private suspend fun settle(target: Float) {
+        if (offset != target) animate(offset, target, animationSpec = RangeMotion.slide()) { value, _ -> offset = value.coerceIn(-height.toFloat(), 0f) }
+    }
+}
+
+private fun Modifier.folds(strip: FoldingStrip): Modifier = clipToBounds().layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    strip.height = placeable.height
+    layout(placeable.width, (placeable.height + strip.offset.roundToInt()).coerceAtLeast(0)) {
+        placeable.placeWithLayer(0, strip.offset.roundToInt()) { alpha = if (placeable.height == 0) 1f else 1f + strip.offset / placeable.height }
     }
 }
 
@@ -335,78 +363,125 @@ private fun DayList(
     now: LocalDateTime,
     format: TaskFormat,
     actions: TaskListActions,
-    showCompleted: Boolean,
-    onToggleCompleted: () -> Unit,
-    contentPadding: PaddingValues,
+    showDone: Boolean,
+    onToggleDone: () -> Unit,
+    listState: LazyListState,
 ) {
     val today = now.toLocalDate()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-        val empty = if (day < today) view.completed.isEmpty() && view.missed.isEmpty() else !view.hasOpenTasks
+    val empty = when {
+        day < today -> view.completed.isEmpty() && view.missed.isEmpty() && view.skipped.isEmpty()
+        day > today -> view.completed.isEmpty() && view.due.isEmpty() && view.skipped.isEmpty()
+        else -> !view.hasOpenTasks
+    }
+    // Leaves room for the + button over the end of the list.
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = bottom)) {
         if (state.loaded && empty) {
-            item(key = "empty") {
-                val message = when {
-                    day < today -> R.string.day_empty_past
-                    day != today -> R.string.day_empty
-                    state.tasks.isEmpty() -> R.string.tasks_empty
-                    view.completed.isNotEmpty() -> R.string.tasks_all_done
-                    else -> R.string.day_empty_today
-                }
-                Text(
-                    text = stringResource(message),
-                    modifier = animated().padding(horizontal = RangeSpace.gutter, vertical = RangeSpace.s6),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            item(key = "empty") { EmptyDay(day, view, state.tasks, today, format, animated()) }
         }
         section("overdue", R.string.section_overdue, view.overdue, overdue = true) { task, itemModifier ->
-            TaskRow(task, done = false, now, format, actions, overdueText = format.due(task, today), modifier = itemModifier)
+            TaskRow(task, now, format, actions, overdueText = format.moment(task.dueDate!!, task.times.singleOrNull(), today), modifier = itemModifier)
         }
-        section("today", R.string.section_today, view.due.takeIf { day == today }.orEmpty()) { task, itemModifier ->
-            TaskRow(task, done = false, now, format, actions, modifier = itemModifier)
-        }
-        if (day > today) {
-            item(key = "later-gap") { Spacer(Modifier.height(RangeSpace.s4)) }
-            itemsIndexed(view.due, key = { _, task -> task.id }) { index, task ->
-                // A repeat on a later day than the one the task is on is a preview: shown, not tickable.
-                val preview = task.dueDate != day
-                TaskRow(task, done = false, now, format, actions, preview = preview, modifier = animated().rangeCardItem(index, view.due.size, ROW_TEXT_INSET))
-            }
+        // The page is already named for its day, so its tasks only need a heading to end Overdue.
+        section("due", R.string.section_today.takeIf { view.overdue.isNotEmpty() }, view.due) { task, itemModifier ->
+            // A repeat on a later day than the one the task is on is a preview: shown, not tickable.
+            TaskRow(task, now, format, actions, preview = day > today && task.dueDate != day, modifier = itemModifier)
         }
         section("anytime", R.string.section_anytime, view.anytime) { task, itemModifier ->
-            TaskRow(task, done = false, now, format, actions, modifier = itemModifier)
+            TaskRow(task, now, format, actions, modifier = itemModifier)
         }
         section("missed", R.string.section_missed, view.missed) { task, itemModifier ->
-            TaskRow(
-                task,
-                done = false,
-                now,
-                format,
-                actions,
-                missedOn = day,
-                missedTicks = view.missedTicks[task.id] ?: 0,
-                modifier = itemModifier,
-            )
+            TaskRow(task, now, format, actions, missedOn = day, missedTicks = view.missedTicks[task.id] ?: 0, modifier = itemModifier)
         }
-        if (day < today) {
-            // History: nothing else is listed on a past day, so there's nothing to fold it away from.
-            section("completed", R.string.section_completed, view.completed) { task, itemModifier ->
-                TaskRow(task, done = true, now, format, actions, history = true, modifier = itemModifier)
+        if (day != today) {
+            // Little else is listed on another day, so there's nothing to fold these away from.
+            section("done", R.string.section_done, view.completed) { task, itemModifier ->
+                TaskRow(task, now, format, actions, doneOn = day, modifier = itemModifier)
             }
         } else if (view.completed.isNotEmpty()) {
-            item(key = "completed-header") {
-                CompletedHeader(
-                    count = view.completed.size,
-                    expanded = showCompleted,
-                    onToggle = onToggleCompleted,
-                    modifier = animated(),
-                )
+            item(key = "done-header") {
+                DoneHeader(count = view.completed.size, expanded = showDone, onToggle = onToggleDone, modifier = animated())
             }
-            if (showCompleted) {
+            if (showDone) {
                 itemsIndexed(view.completed, key = { _, task -> task.id }) { index, task ->
-                    TaskRow(task, done = true, now, format, actions, modifier = animated().rangeCardItem(index, view.completed.size, ROW_TEXT_INSET))
+                    TaskRow(task, now, format, actions, doneOn = day, modifier = animated().rangeCardItem(index, view.completed.size, ROW_TEXT_INSET))
                 }
             }
+        }
+        // Keys of their own: a repeat skipped here may be on this page too, done after all.
+        section("skipped", R.string.section_skipped, view.skipped, key = { "skipped-${it.id}" }) { task, itemModifier ->
+            SkippedRow(task, onOpen = { actions.open(task.id) }, onUndo = { actions.unskip(task.id, day) }, modifier = itemModifier)
+        }
+    }
+}
+
+/** A day with nothing left on it: what that means, and on a free today what comes next. */
+@Composable
+private fun EmptyDay(day: LocalDate, view: DayView, tasks: List<Task>, today: LocalDate, format: TaskFormat, modifier: Modifier = Modifier) {
+    val allDone = day == today && view.completed.isNotEmpty()
+    val icon: ImageVector
+    val title: Int
+    val line: String?
+    when {
+        day < today -> {
+            icon = RangeIcons.History
+            title = R.string.empty_past
+            line = null
+        }
+        day > today -> {
+            icon = RangeIcons.CalendarToday
+            title = R.string.empty_later
+            line = null
+        }
+        tasks.isEmpty() -> {
+            icon = RangeIcons.Today
+            title = R.string.empty_new_title
+            line = stringResource(R.string.empty_new)
+        }
+        allDone -> {
+            icon = RangeIcons.Check
+            title = R.string.empty_done_title
+            line = stringResource(R.string.empty_done)
+        }
+        else -> {
+            icon = RangeIcons.LightMode
+            title = R.string.empty_today_title
+            val next = tasks.filter { !it.isCompleted && it.dueDate != null && it.dueDate > today }.minByOrNull { it.dueDate!! }
+            line = if (next != null) stringResource(R.string.empty_next, next.title, format.dayInline(next.dueDate!!, today)) else stringResource(R.string.empty_today)
+        }
+    }
+    val colors = MaterialTheme.colorScheme
+    val tile = remember { Animatable(if (allDone) 0.5f else 1f) }
+    LaunchedEffect(Unit) { tile.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)) }
+    Column(
+        // The middle of what the page has under the header, a little high, clear of the + button.
+        modifier.fillMaxWidth().heightIn(min = (LocalConfiguration.current.screenHeightDp * 0.5f).dp).padding(horizontal = RangeSpace.s8, vertical = RangeSpace.s6),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .graphicsLayer {
+                    scaleX = tile.value
+                    scaleY = tile.value
+                }
+                .size(64.dp)
+                .background(if (allDone) colors.primaryFixed else colors.surfaceContainer, RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = if (allDone) colors.onPrimaryFixed else colors.onSurfaceVariant, modifier = Modifier.size(30.dp))
+        }
+        Text(stringResource(title), modifier = Modifier.padding(top = RangeSpace.s4), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        if (line != null) {
+            Text(
+                line,
+                modifier = Modifier.padding(top = RangeSpace.s1),
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -418,50 +493,54 @@ private fun LazyItemScope.animated(): Modifier =
 /** Where a row's text starts, for the hairlines between rows. */
 private val ROW_TEXT_INSET = 57.dp
 
-/** A titled card of tasks; left out entirely when empty. */
+/** A card of tasks under its [title], or just some space; left out entirely when empty. */
 private fun LazyListScope.section(
-    key: String,
-    title: Int,
+    name: String,
+    title: Int?,
     tasks: List<Task>,
     overdue: Boolean = false,
+    key: (Task) -> Any = { it.id },
     row: @Composable (Task, Modifier) -> Unit,
 ) {
     if (tasks.isEmpty()) return
-    item(key = "section-$key") {
-        RangeSectionHeader(
-            stringResource(title),
-            modifier = animated(),
-            color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    item(key = "section-$name") {
+        if (title == null) {
+            Spacer(Modifier.height(RangeSpace.s3))
+        } else {
+            RangeSectionHeader(
+                stringResource(title),
+                modifier = animated(),
+                color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
-    itemsIndexed(tasks, key = { _, task -> task.id }) { index, task ->
+    itemsIndexed(tasks, key = { _, task -> key(task) }) { index, task ->
         row(task, animated().rangeCardItem(index, tasks.size, ROW_TEXT_INSET))
     }
 }
 
 /**
- * One task: its checkbox, title and a line under it, and on the right when it's next due. [done]
- * rows sit under Completed and untick on tap. On open rows the box ticks off once; a task due
- * several times a day fills a slice per tick and is done after the last. A repeating task on a
- * day that hasn't come yet can't be ticked, and neither can a [preview] of one of its later
- * repeats. A [history] row, on a past day, is read-only. A row [missedOn] a past day ticks off
- * for that day, and shows the [missedTicks] it got if it went by part done. [overdueText] says
- * when an overdue task was due.
+ * One task: its checkbox, title and a line under it, and on the right when it's next due. A row
+ * [doneOn] a day sits under Done, and tapping its box takes that day's last tick back. On open rows
+ * the box ticks off once; a task due several times a day fills a slice per tick and is done after
+ * the last. A repeating task's next day can be ticked off early, but a [preview] of one of its later
+ * days can't. A row [missedOn] a past day ticks off for that day, and shows the [missedTicks] it got
+ * if it went by part done; a repeat's can be skipped instead. [overdueText] says when an overdue task was due.
  */
 @Composable
 private fun TaskRow(
     task: Task,
-    done: Boolean,
     now: LocalDateTime,
     format: TaskFormat,
     actions: TaskListActions,
     modifier: Modifier = Modifier,
     overdueText: String? = null,
     preview: Boolean = false,
-    history: Boolean = false,
+    doneOn: LocalDate? = null,
     missedOn: LocalDate? = null,
     missedTicks: Int = 0,
 ) {
+    val done = doneOn != null
     val today = now.toLocalDate()
     val canCheck = missedOn != null || (!preview && task.canCheck(today))
     val colors = MaterialTheme.colorScheme
@@ -474,7 +553,7 @@ private fun TaskRow(
     val underway = !done && task.steps > 1 && doneCount > 0
     val line = when {
         // A repeating task done for today: say when it's next due.
-        done && !history && !task.isCompleted && task.dueDate != null ->
+        doneOn == today && !task.isCompleted && task.dueDate != null ->
             stringResource(R.string.tasks_next, format.moment(task.dueDate, task.times.firstOrNull(), today))
         done -> null
         else -> listOfNotNull(
@@ -486,8 +565,10 @@ private fun TaskRow(
     val due = when {
         done -> null
         overdueText != null -> overdueText
-        task.times.isNotEmpty() -> format.time(task.times[doneCount.coerceIn(0, task.times.lastIndex)])
-        else -> null
+        task.times.isEmpty() -> null
+        // Reminders for the same one tick: the next still to come.
+        task.tickOnce && task.dueDate == today -> format.time(task.times.firstOrNull { it > now.toLocalTime() } ?: task.times.last())
+        else -> format.time(task.times[doneCount.coerceIn(0, task.times.lastIndex)])
     }
     val late = !preview && missedOn == null && task.isOverdue(now)
     // A tick that finishes the task shows here at once, and the row stays put while the box
@@ -496,19 +577,21 @@ private fun TaskRow(
     val finishes = (missedOn != null && task.dueDate != missedOn) || doneCount + 1 >= task.steps
     val shownDone = done || finishing
 
+    val canSkip = missedOn != null && task.repeat != null && doneCount == 0
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .clickable { actions.open(task.id) }
-            .padding(start = 3.dp, end = RangeSpace.s4),
+            // The button's own margin makes up the rest.
+            .padding(start = 3.dp, end = if (canSkip) RangeSpace.s1 else RangeSpace.s4),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RangeCheckbox(
             checked = shownDone,
             onCheckedChange = {
                 when {
-                    done -> actions.reopen(task.id)
+                    doneOn != null -> actions.untick(task.id, doneOn)
                     !finishing -> {
                         finishing = finishes
                         actions.check(task.id, missedOn, finishes)
@@ -516,7 +599,7 @@ private fun TaskRow(
                 }
             },
             contentDescription = stringResource(if (done) R.string.tasks_reopen else R.string.tasks_complete, task.title),
-            enabled = !history && (done || canCheck),
+            enabled = done || canCheck,
             steps = task.steps,
             stepsDone = if (shownDone) task.steps else doneCount,
         )
@@ -535,7 +618,9 @@ private fun TaskRow(
                 Text(line, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (!done && (due != null || task.repeat != null)) {
+        if (canSkip) {
+            TextButton(onClick = { actions.skip(task.id, missedOn) }) { Text(stringResource(R.string.tasks_skip)) }
+        } else if (!done && (due != null || task.repeat != null)) {
             Row(
                 Modifier.padding(start = RangeSpace.s3),
                 verticalAlignment = Alignment.CenterVertically,
@@ -549,8 +634,32 @@ private fun TaskRow(
     }
 }
 
+/** A repeat left out on this day: said quietly, with a way to put it back. */
 @Composable
-private fun CompletedHeader(count: Int, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+private fun SkippedRow(task: Task, onOpen: () -> Unit, onUndo: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onOpen).padding(start = 3.dp, end = RangeSpace.s1),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Where the other rows have their box.
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Icon(RangeIcons.SkipNext, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        }
+        Text(
+            task.title,
+            modifier = Modifier.weight(1f).padding(start = 6.dp, top = RangeSpace.s2, bottom = RangeSpace.s2),
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        TextButton(onClick = onUndo) { Text(stringResource(R.string.snackbar_undo)) }
+    }
+}
+
+@Composable
+private fun DoneHeader(count: Int, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val rotation by animateFloatAsState(if (expanded) 180f else 0f, RangeMotion.slide(), label = "chevron")
     val state = stringResource(if (expanded) R.string.state_expanded else R.string.state_collapsed)
     Row(
@@ -568,7 +677,7 @@ private fun CompletedHeader(count: Int, expanded: Boolean, onToggle: () -> Unit,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            stringResource(R.string.tasks_completed_section, count),
+            stringResource(R.string.tasks_done_section, count),
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

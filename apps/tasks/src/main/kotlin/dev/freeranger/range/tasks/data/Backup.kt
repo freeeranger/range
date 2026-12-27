@@ -22,6 +22,8 @@ data class Backup(val tasks: List<Task>, val completions: List<Completion>) {
                     details = it.details,
                     dueDate = it.dueDate?.toString(),
                     times = it.times.map(LocalTime::toString),
+                    tickOnce = it.tickOnce,
+                    remind = it.remind,
                     doneCount = it.doneCount,
                     lastTickAt = it.lastTickAt?.toEpochMilli(),
                     repeat = it.repeat,
@@ -39,8 +41,12 @@ data class Backup(val tasks: List<Task>, val completions: List<Completion>) {
     )
 
     companion object {
-        /** 2: history rows say how many ticks their day needed and got, so part-done days come along; tasks say when their last tick was. */
-        const val FORMAT = 2
+        /**
+         * 2: history rows say how many ticks their day needed and got, so part-done days come along; tasks say when their last tick was.
+         * 3: tasks say whether their times share one tick, and whether they remind; repeats can go by a
+         * month's weekday or by when they were last done, and know their skipped days.
+         */
+        const val FORMAT = 3
         private val json = Json { ignoreUnknownKeys = true }
 
         /** Reads a backup file, or returns null if it isn't one this version understands. */
@@ -54,6 +60,8 @@ data class Backup(val tasks: List<Task>, val completions: List<Completion>) {
                     details = it.details,
                     dueDate = it.dueDate?.let(LocalDate::parse),
                     times = it.times.map(LocalTime::parse).sorted(),
+                    tickOnce = it.tickOnce,
+                    remind = it.remind,
                     doneCount = it.doneCount,
                     lastTickAt = it.lastTickAt?.let(Instant::ofEpochMilli),
                     repeat = it.repeat,
@@ -91,6 +99,9 @@ private data class BackupFile(
         val details: String,
         val dueDate: String?,
         val times: List<String>,
+        /** Came with format 3, as did [remind]. */
+        val tickOnce: Boolean = false,
+        val remind: Boolean = true,
         val doneCount: Int,
         /** Came with format 2. */
         val lastTickAt: Long? = null,

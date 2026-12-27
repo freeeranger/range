@@ -2,20 +2,17 @@ package dev.freeranger.range.tasks.ui.list
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.freeranger.range.tasks.data.Backfilled
 import dev.freeranger.range.tasks.data.Completion
-import dev.freeranger.range.tasks.data.Deleted
 import dev.freeranger.range.tasks.data.Schedule
 import dev.freeranger.range.tasks.data.Task
 import dev.freeranger.range.tasks.data.TaskRepository
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
+import dev.freeranger.range.tasks.data.UndoStack
+import dev.freeranger.range.tasks.data.Undoable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -27,19 +24,11 @@ data class TaskListState(
     val loaded: Boolean = false,
 )
 
-/** A tick that just happened, with the task as it was before, or the day logged after the fact, so it can be undone. */
-data class Ticked(val before: Task, val after: Task, val backfilled: Backfilled? = null)
-
-class TaskListViewModel(private val repository: TaskRepository) : ViewModel() {
+class TaskListViewModel(private val repository: TaskRepository, private val undo: UndoStack) : ViewModel() {
     val state: StateFlow<TaskListState> = combine(repository.tasks, repository.completions) { tasks, completions ->
         TaskListState(tasks = tasks, completions = completions, loaded = true)
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TaskListState())
-
-    private val ticks = Channel<Ticked>(Channel.CONFLATED)
-
-    /** Each tick, for the Undo snackbar. */
-    val ticked: Flow<Ticked> = ticks.receiveAsFlow()
 
     fun add(title: String, details: String, schedule: Schedule?) {
         viewModelScope.launch { repository.add(title, details, schedule) }
@@ -55,41 +44,33 @@ class TaskListViewModel(private val repository: TaskRepository) : ViewModel() {
             if (finishes) delay(FINISH_PAUSE_MS)
             val task = repository.get(id) ?: return@launch
             if (day != null && (task.isCompleted || task.dueDate != day)) {
-                repository.backfill(id, day)?.let { ticks.send(Ticked(task, task, it)) }
+                repository.backfill(id, day)?.let { undo.push(Undoable.Tick(task, task, it)) }
                 return@launch
             }
             val before = repository.check(id, on = day) ?: return@launch
             val after = repository.get(id) ?: return@launch
-            if (after != before) ticks.send(Ticked(before, after))
+            if (after != before) undo.push(Undoable.Tick(before, after))
         }
     }
 
-    fun undo(ticked: Ticked) {
-        viewModelScope.launch {
-            ticked.backfilled?.let { repository.unbackfill(it) } ?: repository.restore(ticked.before)
-        }
+    /** Takes back a finished [day]'s last tick, from the Done rows on that day's page. */
+    fun untick(id: Long, day: LocalDate) {
+        viewModelScope.launch { repository.untick(id, day) }
     }
 
-    /** Ends the days that went by part done, so today starts fresh. */
+    /** Leaves a missed [day] out of a repeat's record. */
+    fun skip(id: Long, day: LocalDate) {
+        viewModelScope.launch { repository.skip(id, day)?.let { undo.push(Undoable.Skip(it)) } }
+    }
+
+    /** Puts a skipped [day] back. */
+    fun unskip(id: Long, day: LocalDate) {
+        viewModelScope.launch { repository.unskip(id, day) }
+    }
+
+    /** Moves repeats whose day is over on to the new one, so today starts fresh. */
     fun leaveGoneDays() {
         viewModelScope.launch { repository.leaveGoneDays() }
-    }
-
-    fun reopen(id: Long) {
-        viewModelScope.launch { repository.reopen(id) }
-    }
-
-    private val deletions = Channel<Deleted>(Channel.CONFLATED)
-
-    /** Each deleted task, for the Undo snackbar. */
-    val deleted: Flow<Deleted> = deletions.receiveAsFlow()
-
-    fun delete(id: Long) {
-        viewModelScope.launch { repository.delete(id)?.let { deletions.send(it) } }
-    }
-
-    fun undoDelete(deleted: Deleted) {
-        viewModelScope.launch { repository.restore(deleted) }
     }
 }
 

@@ -106,6 +106,13 @@ abstract class TaskDao {
     @Query("UPDATE completions SET ticks = :ticks WHERE id = :id")
     abstract suspend fun setTicks(id: Long, ticks: Int)
 
+    /** Saves a task together with a day of its history that now has fewer [ticks], or is gone with none left. */
+    @Transaction
+    open suspend fun update(task: Task, completion: Completion, ticks: Int) {
+        update(task)
+        if (ticks > 0) setTicks(completion.id, ticks) else deleteCompletion(completion.id)
+    }
+
     /** Saves a task together with the change to its history, so the two never disagree. */
     @Transaction
     open suspend fun update(task: Task, finished: Completion?, undone: Instant?) {
@@ -117,13 +124,15 @@ abstract class TaskDao {
 
 @Database(
     entities = [Task::class, Completion::class],
-    version = 5,
+    version = 6,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = TasksDatabase.OneRowPerSeries::class),
         AutoMigration(from = 2, to = 3, spec = TasksDatabase.TimesAreReminders::class),
         AutoMigration(from = 3, to = 4, spec = TasksDatabase.CompletionHistory::class),
         AutoMigration(from = 4, to = 5, spec = TasksDatabase.PartDoneDays::class),
+        // v6: several reminders for one tick, and tasks that don't remind. New columns, off by default.
+        AutoMigration(from = 5, to = 6),
     ],
 )
 @ColumnTypeConverters(Converters::class)

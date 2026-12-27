@@ -13,24 +13,28 @@ import dev.freeranger.range.tasks.LocalAppContainer
 import dev.freeranger.range.tasks.R
 import dev.freeranger.range.tasks.data.Backup
 import dev.freeranger.range.tasks.data.Task
+import dev.freeranger.range.tasks.data.TasksPreferences
 import dev.freeranger.range.tasks.ui.common.rememberTaskFormat
-import dev.freeranger.range.ui.components.RangeSectionHeader
 import dev.freeranger.range.ui.components.RangeTimePickerDialog
 import dev.freeranger.range.ui.icons.RangeIcons
 import dev.freeranger.range.ui.settings.RangeAppearance
 import dev.freeranger.range.ui.settings.RangeBackup
+import dev.freeranger.range.ui.settings.RangeChoiceDialog
 import dev.freeranger.range.ui.settings.RangeSettingRow
+import dev.freeranger.range.ui.settings.RangeSettingsCard
 import dev.freeranger.range.ui.settings.RangeSettingsScreen
 import kotlinx.coroutines.launch
+import java.time.Duration
 import java.time.LocalTime
 
-/** The shared settings, with Tasks' on top: when tasks without a time remind, and backup. */
+/** The shared settings, with Tasks' on top: when tasks without a time remind, how long Snooze lasts, and backup. */
 @Composable
 fun TasksSettingsRoute(onBack: () -> Unit, onOpenAbout: () -> Unit) {
     val container = LocalAppContainer.current
     val scope = rememberCoroutineScope()
     val appearance by container.appearance.appearance.collectAsStateWithLifecycle(RangeAppearance())
     val allDayReminder by container.preferences.allDayReminder.collectAsStateWithLifecycle(Task.ALL_DAY_REMINDER)
+    val snooze by container.preferences.snooze.collectAsStateWithLifecycle(TasksPreferences.DEFAULT_SNOOZE)
     val appName = stringResource(R.string.app_title)
     val backup = remember(container, appName) {
         RangeBackup(
@@ -51,9 +55,11 @@ fun TasksSettingsRoute(onBack: () -> Unit, onOpenAbout: () -> Unit) {
             container.scope.launch {
                 container.preferences.setAllDayReminder(it)
                 // Alarms already set are for the old time.
-                container.repository.syncAllReminders()
+                container.repository.resetReminders()
             }
         },
+        snooze = snooze,
+        onSnoozeChange = { container.scope.launch { container.preferences.setSnooze(it) } },
         onBack = onBack,
         onOpenAbout = onOpenAbout,
         backup = backup,
@@ -67,6 +73,8 @@ fun TasksSettingsScreen(
     onAppearanceChange: (RangeAppearance) -> Unit,
     allDayReminder: LocalTime,
     onAllDayReminderChange: (LocalTime) -> Unit,
+    snooze: Duration,
+    onSnoozeChange: (Duration) -> Unit,
     onBack: () -> Unit,
     onOpenAbout: () -> Unit,
     backup: RangeBackup?,
@@ -74,6 +82,7 @@ fun TasksSettingsScreen(
 ) {
     val format = rememberTaskFormat()
     var pickingTime by rememberSaveable { mutableStateOf(initiallyPickingTime) }
+    var pickingSnooze by rememberSaveable { mutableStateOf(false) }
     RangeSettingsScreen(
         appearance = appearance,
         onAppearanceChange = onAppearanceChange,
@@ -81,17 +90,44 @@ fun TasksSettingsScreen(
         onOpenAbout = onOpenAbout,
         backup = backup,
         content = {
-            item { RangeSectionHeader(stringResource(R.string.settings_reminders)) }
             item {
-                RangeSettingRow(
-                    RangeIcons.Schedule,
-                    stringResource(R.string.settings_all_day_reminder),
-                    value = format.time(allDayReminder),
-                    onClick = { pickingTime = true },
+                RangeSettingsCard(
+                    stringResource(R.string.settings_reminders),
+                    listOf(
+                        {
+                            RangeSettingRow(
+                                RangeIcons.Notifications,
+                                stringResource(R.string.settings_all_day_reminder),
+                                value = format.time(allDayReminder),
+                                onClick = { pickingTime = true },
+                            )
+                        },
+                        {
+                            RangeSettingRow(
+                                RangeIcons.Schedule,
+                                stringResource(R.string.settings_snooze),
+                                value = format.duration(snooze),
+                                onClick = { pickingSnooze = true },
+                            )
+                        },
+                    ),
                 )
             }
         },
     )
+
+    if (pickingSnooze) {
+        RangeChoiceDialog(
+            title = stringResource(R.string.settings_snooze),
+            options = TasksPreferences.SNOOZES.map { it to format.duration(it) },
+            selected = snooze,
+            onSelect = {
+                pickingSnooze = false
+                onSnoozeChange(it)
+            },
+            onDismiss = { pickingSnooze = false },
+        )
+    }
 
     if (pickingTime) {
         RangeTimePickerDialog(

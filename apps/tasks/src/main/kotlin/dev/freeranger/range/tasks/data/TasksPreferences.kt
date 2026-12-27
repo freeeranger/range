@@ -3,10 +3,10 @@ package dev.freeranger.range.tasks.data
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.time.Duration
 import java.time.LocalTime
 
 private val Context.tasksSettings by preferencesDataStore(name = "tasks_settings")
@@ -24,21 +24,22 @@ class TasksPreferences(context: Context) {
         store.edit { it[ALL_DAY_REMINDER] = time.hour * 60 + time.minute }
     }
 
-    /** How a task's history was last shown, Month at first. */
-    val historyView: Flow<HistoryView> = store.data.map { prefs ->
-        HistoryView.entries.firstOrNull { it.name == prefs[HISTORY_VIEW] } ?: HistoryView.Month
+    /** How long the Snooze button on a reminder puts it off. */
+    val snooze: Flow<Duration> = store.data.map { prefs -> prefs[SNOOZE]?.let { Duration.ofMinutes(it.toLong()) } ?: DEFAULT_SNOOZE }
+
+    suspend fun setSnooze(duration: Duration) {
+        store.edit { it[SNOOZE] = duration.toMinutes().toInt() }
     }
 
-    suspend fun setHistoryView(view: HistoryView) {
-        store.edit { it[HISTORY_VIEW] = view.name }
-    }
+    companion object {
+        /** What Settings offers to snooze for. */
+        val SNOOZES: List<Duration> = listOf(10L, 30L, 60L, 180L).map(Duration::ofMinutes)
+        val DEFAULT_SNOOZE: Duration = Duration.ofHours(1)
 
-    private companion object {
         /** Minutes after midnight. */
-        val ALL_DAY_REMINDER = intPreferencesKey("all_day_reminder")
-        val HISTORY_VIEW = stringPreferencesKey("history_view")
+        private val ALL_DAY_REMINDER = intPreferencesKey("all_day_reminder")
+
+        /** Minutes. */
+        private val SNOOZE = intPreferencesKey("snooze")
     }
 }
-
-/** The stretch of days a task's history shows at once. */
-enum class HistoryView { Week, Month, Year }

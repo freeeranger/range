@@ -15,6 +15,7 @@ import dev.freeranger.range.tasks.R
 import dev.freeranger.range.tasks.data.Task
 import dev.freeranger.range.tasks.ui.common.TaskFormat
 import dev.freeranger.range.ui.theme.RangeAccents
+import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -29,8 +30,8 @@ object TaskNotifications {
         NotificationManagerCompat.from(context).createNotificationChannel(channel)
     }
 
-    /** Title is the task; the body is its details, or the day and time it is for. */
-    fun show(context: Context, task: Task, moment: ReminderReceiver.Moment) {
+    /** Title is the task; the body is its details, or the day and time it is for. Its buttons mark it done or bring it back after [snooze]. */
+    fun show(context: Context, task: Task, moment: ReminderReceiver.Moment, snooze: Duration) {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
         if (!granted) return
@@ -50,7 +51,13 @@ object TaskNotifications {
         val complete = PendingIntent.getBroadcast(
             context,
             requestCode,
-            ReminderReceiver.intent(context, ReminderReceiver.ACTION_COMPLETE, task.id, moment),
+            ReminderReceiver.complete(context, task.id, moment.date),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val later = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            ReminderReceiver.snooze(context, task.id, moment),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
@@ -64,7 +71,8 @@ object TaskNotifications {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(open)
-            .addAction(R.drawable.ic_check, context.getString(R.string.notification_complete), complete)
+            .addAction(R.drawable.ic_check, context.getString(R.string.detail_mark_done), complete)
+            .addAction(R.drawable.ic_snooze, context.getString(R.string.notification_snooze, format.duration(snooze)), later)
             // An all-day reminder is for the whole day, so it shows when it came.
             .setWhen(moment.time?.let { moment.date.atTime(it).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() } ?: System.currentTimeMillis())
             .setShowWhen(true)

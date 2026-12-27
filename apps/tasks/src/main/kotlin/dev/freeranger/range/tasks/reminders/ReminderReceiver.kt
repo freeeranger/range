@@ -9,15 +9,14 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
 
-/** Shows a task's notification when its alarm fires, and handles the notification's Complete button. */
+/** Shows a task's notification when its alarm fires, and handles the notification's Mark done and Snooze buttons. */
 class ReminderReceiver : BroadcastReceiver() {
     /** The day and time (null for all-day tasks) a reminder is for. */
     data class Moment(val date: LocalDate, val time: LocalTime?)
 
     override fun onReceive(context: Context, intent: Intent) {
         val taskId = intent.getLongExtra(EXTRA_TASK_ID, -1)
-        val moment = intent.moment()
-        if (taskId < 0 || moment == null) return
+        if (taskId < 0) return
         val container = (context.applicationContext as TasksApplication).container
         val pending = goAsync()
         container.scope.launch {
@@ -26,13 +25,10 @@ class ReminderReceiver : BroadcastReceiver() {
                     ACTION_REMIND -> {
                         // A reminder for a repeat's next day can come before the app has moved it there.
                         container.repository.leaveGoneDays()
-                        // Skip it if the task was ticked off or moved since the alarm was set.
-                        container.repository.get(taskId)
-                            ?.takeIf { it.dueDate == moment.date && it.wantsReminder(moment.time) }
-                            ?.let { TaskNotifications.show(context, it, moment) }
-                        container.repository.syncReminder(taskId)
+                        container.repository.remind(taskId)
                     }
-                    ACTION_COMPLETE -> container.repository.completeFromReminder(taskId, moment.date)
+                    ACTION_COMPLETE -> intent.date()?.let { container.repository.completeFromReminder(taskId, it) }
+                    ACTION_SNOOZE -> intent.date()?.let { container.repository.snooze(taskId, it, intent.time()) }
                 }
             } finally {
                 pending.finish()
@@ -43,30 +39,33 @@ class ReminderReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_REMIND = "dev.freeranger.range.tasks.REMIND"
         const val ACTION_COMPLETE = "dev.freeranger.range.tasks.COMPLETE"
+        const val ACTION_SNOOZE = "dev.freeranger.range.tasks.SNOOZE"
         const val EXTRA_TASK_ID = "taskId"
         private const val EXTRA_DATE = "date"
         private const val EXTRA_TIME = "time"
 
-        fun intent(context: Context, action: String, taskId: Long, moment: Moment?): Intent =
+        /** What the notification's Mark done button sends: a tick for the day the reminder was about. */
+        fun complete(context: Context, taskId: Long, date: LocalDate): Intent =
             Intent(context, ReminderReceiver::class.java)
-                .setAction(action)
+                .setAction(ACTION_COMPLETE)
                 .putExtra(EXTRA_TASK_ID, taskId)
-                .apply {
-                    if (moment != null) {
-                        putExtra(EXTRA_DATE, moment.date.toEpochDay())
-                        putExtra(EXTRA_TIME, moment.time?.toSecondOfDay() ?: -1)
-                    }
-                }
+                .putExtra(EXTRA_DATE, date.toEpochDay())
 
-        private fun Intent.moment(): Moment? {
-            if (!hasExtra(EXTRA_DATE)) return null
-            val time = getIntExtra(EXTRA_TIME, -1).takeIf { it >= 0 }?.let { LocalTime.ofSecondOfDay(it.toLong()) }
-            return Moment(LocalDate.ofEpochDay(getLongExtra(EXTRA_DATE, 0)), time)
-        }
+        /** What the notification's Snooze button sends: the same reminder again, in a while. */
+        fun snooze(context: Context, taskId: Long, moment: Moment): Intent =
+            Intent(context, ReminderReceiver::class.java)
+                .setAction(ACTION_SNOOZE)
+                .putExtra(EXTRA_TASK_ID, taskId)
+                .putExtra(EXTRA_DATE, moment.date.toEpochDay())
+                .putExtra(EXTRA_TIME, moment.time?.toString())
+
+        private fun Intent.time(): LocalTime? = getStringExtra(EXTRA_TIME)?.let(LocalTime::parse)
+
+        private fun Intent.date(): LocalDate? = if (hasExtra(EXTRA_DATE)) LocalDate.ofEpochDay(getLongExtra(EXTRA_DATE, 0)) else null
     }
 }
 
-/** Puts every alarm back after a reboot, an app update, or a clock or time zone change. */
+/** Shows what came due while the phone was off and puts every alarm back, after a reboot, an app update, or a clock or time zone change. */
 class SystemEventsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in HANDLED) return
@@ -74,7 +73,7 @@ class SystemEventsReceiver : BroadcastReceiver() {
         val pending = goAsync()
         container.scope.launch {
             try {
-                container.repository.syncAllReminders()
+                container.repository.catchUpReminders()
             } finally {
                 pending.finish()
             }

@@ -22,6 +22,7 @@ import dev.freeranger.range.tasks.ui.detail.TaskDetailRoute
 import dev.freeranger.range.tasks.ui.detail.TaskHistoryRoute
 import dev.freeranger.range.tasks.ui.list.TaskListRoute
 import dev.freeranger.range.tasks.ui.settings.TasksSettingsRoute
+import dev.freeranger.range.tasks.ui.upcoming.UpcomingRoute
 import dev.freeranger.range.ui.settings.RangeAboutScreen
 import dev.freeranger.range.ui.settings.RangeComponentsScreen
 import dev.freeranger.range.ui.settings.RangeLicense
@@ -44,6 +45,10 @@ data class TaskDetailKey(val id: Long) : NavKey
 @Serializable
 data class TaskHistoryKey(val id: Long) : NavKey
 
+/** The coming days, opened from the list on [day], counted in days since 1970. */
+@Serializable
+data class UpcomingKey(val day: Long) : NavKey
+
 @Serializable
 data object SettingsKey : NavKey
 
@@ -62,9 +67,7 @@ fun TasksApp(taskToOpen: Long?, onTaskOpened: () -> Unit) {
     val backStack = rememberNavBackStack(TaskListKey)
     val container = LocalAppContainer.current
     val allDayReminder by container.preferences.allDayReminder.collectAsStateWithLifecycle(Task.ALL_DAY_REMINDER)
-    // A task deleted from its page, handed to the list so it can offer Undo.
-    var deleting by rememberSaveable { mutableStateOf<Long?>(null) }
-    // A day picked in a task's history, for the list to show once it's back on top.
+    // A day picked in a task's history or among the upcoming ones, for the list to show once it's back on top.
     var showingDay by rememberSaveable { mutableStateOf<LocalDate?>(null) }
 
     LaunchedEffect(taskToOpen) {
@@ -90,12 +93,16 @@ fun TasksApp(taskToOpen: Long?, onTaskOpened: () -> Unit) {
                 val back: () -> Unit = { backStack.removeLastOrNull() }
                 val openLicense: (RangeLicense) -> Unit = { backStack.add(LicenseKey(it.name)) }
 
+                val showInList: (LocalDate) -> Unit = { day ->
+                    showingDay = day
+                    backStack.retainAll { it == TaskListKey }
+                }
+
                 entry<TaskListKey> {
                     TaskListRoute(
                         onOpenTask = { backStack.add(TaskDetailKey(it)) },
+                        onOpenUpcoming = { backStack.add(UpcomingKey(it.toEpochDay())) },
                         onOpenSettings = { backStack.add(SettingsKey) },
-                        deleting = deleting,
-                        onDeleted = { deleting = null },
                         showDay = showingDay,
                         onDayShown = { showingDay = null },
                     )
@@ -104,10 +111,6 @@ fun TasksApp(taskToOpen: Long?, onTaskOpened: () -> Unit) {
                     TaskDetailRoute(
                         id = key.id,
                         onBack = back,
-                        onDelete = {
-                            deleting = key.id
-                            back()
-                        },
                         onOpenHistory = { backStack.add(TaskHistoryKey(key.id)) },
                     )
                 }
@@ -115,10 +118,15 @@ fun TasksApp(taskToOpen: Long?, onTaskOpened: () -> Unit) {
                     TaskHistoryRoute(
                         id = key.id,
                         onBack = back,
-                        onOpenDay = { day ->
-                            showingDay = day
-                            backStack.retainAll { it == TaskListKey }
-                        },
+                        onOpenDay = showInList,
+                    )
+                }
+                entry<UpcomingKey> { key ->
+                    UpcomingRoute(
+                        day = LocalDate.ofEpochDay(key.day),
+                        onBack = back,
+                        onOpenTask = { backStack.add(TaskDetailKey(it)) },
+                        onOpenDay = showInList,
                     )
                 }
                 entry<SettingsKey> {

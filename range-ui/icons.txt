@@ -75,6 +75,7 @@ today Task01
 translate Translate
 @apps/tasks/src/main/res/drawable/ic_check.xml Tick02
 @apps/tasks/src/main/res/drawable/ic_notification.xml CheckmarkCircle02
+@apps/tasks/src/main/res/drawable/ic_snooze.xml Clock01
 @apps/lift/src/main/res/drawable/ic_notification.xml Timer02
 @range-ui/src/github/res/drawable/range_ic_update.xml Download01
 @apps/notes/src/main/res/drawable/ic_shortcut_note_foreground.xml NoteEdit

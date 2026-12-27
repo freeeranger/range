@@ -1,7 +1,5 @@
 package dev.freeranger.range.tasks.ui.detail
 
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -14,7 +12,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,25 +27,23 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +51,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.ImeAction
@@ -67,54 +61,67 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.freeranger.range.tasks.LocalAppContainer
+import dev.freeranger.range.tasks.LocalAllDayReminder
 import dev.freeranger.range.tasks.R
 import dev.freeranger.range.tasks.data.Completion
-import dev.freeranger.range.tasks.data.RepeatEnd
 import dev.freeranger.range.tasks.data.Schedule
 import dev.freeranger.range.tasks.data.Task
-import dev.freeranger.range.tasks.data.daysBy
 import dev.freeranger.range.tasks.data.editableSchedule
-import dev.freeranger.range.tasks.data.isPastEnd
-import dev.freeranger.range.tasks.data.rescheduled
+import dev.freeranger.range.tasks.ui.common.TaskFormat
 import dev.freeranger.range.tasks.ui.common.rememberNotificationPermissionRequest
 import dev.freeranger.range.tasks.ui.common.rememberNow
 import dev.freeranger.range.tasks.ui.common.rememberTaskFormat
-import dev.freeranger.range.tasks.ui.schedule.ScheduleSheet
+import dev.freeranger.range.tasks.ui.schedule.DateSheet
+import dev.freeranger.range.tasks.ui.schedule.OpenSheet
+import dev.freeranger.range.tasks.ui.schedule.ReminderSheet
+import dev.freeranger.range.tasks.ui.schedule.RepeatSheet
 import dev.freeranger.range.ui.components.RangeCard
 import dev.freeranger.range.ui.components.RangeCardDivider
 import dev.freeranger.range.ui.components.RangeCardMargin
 import dev.freeranger.range.ui.components.RangeMainButton
 import dev.freeranger.range.ui.components.RangePropertyRow
+import dev.freeranger.range.ui.components.RangeTopBar
 import dev.freeranger.range.ui.icons.RangeIcons
 import dev.freeranger.range.ui.theme.RangeMotion
 import dev.freeranger.range.ui.theme.RangeMotion.rollBy
 import dev.freeranger.range.ui.theme.RangeSpace
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 
 @Composable
-fun TaskDetailRoute(id: Long, onBack: () -> Unit, onDelete: () -> Unit, onOpenHistory: () -> Unit) {
+fun TaskDetailRoute(id: Long, onBack: () -> Unit, onOpenHistory: () -> Unit) {
     val container = LocalAppContainer.current
-    val viewModel = viewModel(key = "task-$id") { TaskDetailViewModel(id, container.repository, container.scope) }
+    val viewModel = viewModel(key = "task-$id") { TaskDetailViewModel(id, container.repository, container.undo, container.scope) }
     val task by viewModel.task.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
+    val now = rememberNow()
+    val usualTime = LocalAllDayReminder.current
+    val askToNotify = rememberNotificationPermissionRequest()
 
     TaskDetailScreen(
         task = task ?: return,
-        now = rememberNow(),
+        now = now,
         history = history,
         actions = TaskDetailActions(
             back = onBack,
             editText = viewModel::editText,
-            setSchedule = viewModel::setSchedule,
+            setSchedule = { schedule ->
+                viewModel.setSchedule(schedule)
+                if (schedule?.willRemind(now, usualTime) == true) askToNotify()
+            },
             check = { viewModel.check(onDayDone = onBack) },
+            skip = { day -> viewModel.skip(day, onSkipped = onBack) },
             uncheck = viewModel::uncheck,
             reopen = viewModel::reopen,
-            // The list behind deletes it, so its snackbar can offer Undo.
-            delete = onDelete,
+            // The list behind offers Undo.
+            delete = {
+                viewModel.delete()
+                onBack()
+            },
             openHistory = onOpenHistory,
         ),
     )
@@ -124,9 +131,10 @@ fun TaskDetailRoute(id: Long, onBack: () -> Unit, onDelete: () -> Unit, onOpenHi
 data class TaskDetailActions(
     val back: () -> Unit = {},
     val editText: (title: String, details: String) -> Unit = { _, _ -> },
-    /** [endNow] ends a repeat whose new end is already behind it, rather than after the day it's on. */
-    val setSchedule: (schedule: Schedule?, endNow: Boolean) -> Unit = { _, _ -> },
+    val setSchedule: (schedule: Schedule?) -> Unit = {},
     val check: () -> Unit = {},
+    /** Leaves out the day a repeat is on. */
+    val skip: (day: LocalDate) -> Unit = {},
     val uncheck: () -> Unit = {},
     val reopen: () -> Unit = {},
     val delete: () -> Unit = {},
@@ -136,11 +144,11 @@ data class TaskDetailActions(
 
 /**
  * A task's page, laid out like an inspector: the title and details are edited where they are,
- * saved shortly after typing stops and when leaving, and each property row opens the schedule
- * sheet. There is no separate edit mode. A repeating task gets a row opening its history once its
+ * saved shortly after typing stops and when leaving, and each property row opens its own sheet.
+ * There is no separate edit mode. A repeating task gets a row opening its history once its
  * [history] of finished and part-done days has something to show. Mark done sits at the bottom.
  */
-@OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
+@OptIn(FlowPreview::class)
 @Composable
 fun TaskDetailScreen(
     task: Task,
@@ -152,15 +160,11 @@ fun TaskDetailScreen(
     val format = rememberTaskFormat()
     val today = now.toLocalDate()
     val done = task.isDone(today)
-    val canCheck = task.canCheck(today)
     val colors = MaterialTheme.colorScheme
     val title = rememberTextFieldState(task.title)
     val details = rememberTextFieldState(task.details)
-    var editingSchedule by rememberSaveable { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf<OpenSheet?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
-    // A schedule whose end is already behind the task, while asking what to do about it.
-    var pastEnd by remember { mutableStateOf<Schedule?>(null) }
-    val requestNotifications = rememberNotificationPermissionRequest()
     val focus = LocalFocusManager.current
 
     // Typing saves once it pauses, and whatever is left when the page goes. A blank title isn't saved.
@@ -182,29 +186,39 @@ fun TaskDetailScreen(
         modifier = modifier,
         containerColor = colors.background,
         topBar = {
-            TopAppBar(
-                title = {},
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background),
-                navigationIcon = {
-                    IconButton(onClick = actions.back) { Icon(RangeIcons.ArrowBack, contentDescription = stringResource(R.string.action_back)) }
-                },
+            RangeTopBar(
+                onBack = actions.back,
                 actions = {
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
                             Icon(RangeIcons.MoreHoriz, contentDescription = stringResource(R.string.action_more))
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            val skippable = task.dueDate?.takeIf { task.repeat != null && !task.isCompleted }
+                            if (skippable != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.detail_skip, format.dayInline(skippable, today))) },
+                                    leadingIcon = { Icon(RangeIcons.SkipNext, contentDescription = null) },
+                                    onClick = {
+                                        menuOpen = false
+                                        saveText()
+                                        actions.skip(skippable)
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.detail_delete)) },
                                 leadingIcon = { Icon(RangeIcons.Delete, contentDescription = null) },
                                 onClick = {
                                     menuOpen = false
+                                    saveText()
                                     actions.delete()
                                 },
                             )
                         }
                     }
                 },
+                title = {},
             )
         },
         bottomBar = {
@@ -215,10 +229,11 @@ fun TaskDetailScreen(
                     .padding(horizontal = RangeCardMargin, vertical = RangeSpace.s4),
                 verticalArrangement = Arrangement.spacedBy(RangeSpace.s2),
             ) {
-                val lockedUntil = task.dueDate?.takeIf { !done && !canCheck }
-                if (lockedUntil != null) {
+                // Done ahead of time, a repeat's tick is still for the day it was for, unless it's counted from when it's done.
+                val early = task.dueDate?.takeIf { !done && task.repeat?.afterDone == false && it > today }
+                if (early != null) {
                     Text(
-                        stringResource(R.string.detail_locked, format.day(lockedUntil, today)),
+                        stringResource(R.string.detail_early, format.dayInline(early, today)),
                         modifier = Modifier.fillMaxWidth(),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
@@ -229,7 +244,14 @@ fun TaskDetailScreen(
                     if (isDone) {
                         RangeMainButton(stringResource(R.string.detail_mark_not_done), onClick = actions.reopen, outlined = true)
                     } else {
-                        RangeMainButton(stringResource(R.string.detail_mark_done), onClick = actions.check, icon = RangeIcons.Check, enabled = canCheck)
+                        RangeMainButton(
+                            stringResource(R.string.detail_mark_done),
+                            onClick = {
+                                saveText()
+                                actions.check()
+                            },
+                            icon = RangeIcons.Check,
+                        )
                     }
                 }
             }
@@ -258,12 +280,12 @@ fun TaskDetailScreen(
             BasicTextField(
                 state = details,
                 modifier = textPadding.padding(top = RangeSpace.s2),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurfaceVariant),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
                 cursorBrush = SolidColor(colors.primary),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 decorator = { field ->
                     if (details.text.isEmpty()) {
-                        Text(stringResource(R.string.new_task_details), style = MaterialTheme.typography.bodyLarge, color = colors.outline)
+                        Text(stringResource(R.string.new_task_details), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
                     }
                     field()
                 },
@@ -274,23 +296,24 @@ fun TaskDetailScreen(
                 RangePropertyRow(
                     RangeIcons.CalendarToday,
                     stringResource(R.string.property_date),
-                    task.dueDate?.let { format.day(it, today) } ?: stringResource(R.string.detail_no_date),
-                    onClick = { editingSchedule = true },
+                    task.dueDate?.let { format.day(it, today) } ?: stringResource(R.string.section_anytime),
+                    // A repeat's day follows from its start and its rule, but one counted from when it's done can be moved.
+                    onClick = { open = if (task.repeat?.afterDone == false) OpenSheet.Repeat else OpenSheet.Date },
                     valueColor = dueColor,
                 )
                 RangeCardDivider(inset = 52.dp)
                 RangePropertyRow(
-                    RangeIcons.Schedule,
-                    stringResource(R.string.property_time),
-                    task.times.takeIf { it.isNotEmpty() }?.joinToString(", ", transform = format::time) ?: stringResource(R.string.property_none),
-                    onClick = { editingSchedule = true },
+                    RangeIcons.Notifications,
+                    stringResource(R.string.property_reminder),
+                    reminderText(task, now, format),
+                    onClick = { open = OpenSheet.Reminder },
                 )
                 RangeCardDivider(inset = 52.dp)
                 RangePropertyRow(
                     RangeIcons.Repeat,
-                    stringResource(R.string.schedule_repeat),
+                    stringResource(R.string.property_repeat),
                     task.repeat?.let { format.repeat(it, today) } ?: stringResource(R.string.property_never),
-                    onClick = { editingSchedule = true },
+                    onClick = { open = OpenSheet.Repeat },
                 )
             }
             AnimatedVisibility(
@@ -330,72 +353,37 @@ fun TaskDetailScreen(
             }
             if (task.repeat != null) {
                 Spacer(Modifier.height(RangeSpace.s3))
-                HistoryRow(task, history, today, onClick = actions.openHistory)
+                HistoryRow(task, history, today, format, onClick = actions.openHistory)
             }
             Spacer(Modifier.height(RangeSpace.s4))
         }
     }
 
-    if (editingSchedule) {
-        ScheduleSheet(
-            initial = task.editableSchedule,
-            today = today,
-            onDone = { schedule ->
-                if (task.rescheduled(schedule, now).isPastEnd) pastEnd = schedule else actions.setSchedule(schedule, false)
-                requestNotifications()
-            },
-            onDismiss = { editingSchedule = false },
-            onClear = if (task.dueDate != null) {
-                { actions.setSchedule(null, false) }
-            } else {
-                null
-            },
+    val close = { open = null }
+    when (open) {
+        OpenSheet.Date -> DateSheet(
+            stringResource(R.string.property_date),
+            task.dueDate,
+            today,
+            onPick = { day -> if (day != task.dueDate) actions.setSchedule(task.schedule?.copy(date = day) ?: Schedule(day)) },
+            onDismiss = close,
+            onAnytime = { if (task.dueDate != null) actions.setSchedule(null) },
+            canBeAnytime = task.repeat == null,
         )
-    }
-
-    pastEnd?.let { schedule ->
-        PastEndDialog(
-            task = task.rescheduled(schedule, now),
-            today = today,
-            onLastDay = {
-                actions.setSchedule(schedule, false)
-                pastEnd = null
-            },
-            onEndNow = {
-                actions.setSchedule(schedule, true)
-                pastEnd = null
-            },
-            onDismiss = { pastEnd = null },
-        )
+        OpenSheet.Reminder -> ReminderSheet(task.editableSchedule, now, onDone = actions.setSchedule, onDismiss = close)
+        OpenSheet.Repeat -> RepeatSheet(task.editableSchedule, task.dueDate, today, onDone = actions.setSchedule, onDismiss = close, occurrence = task.occurrence)
+        null -> Unit
     }
 }
 
-/**
- * Asks what to do when an edit puts a repeat's end behind the day it's on: end it now, or, if
- * that day is today, let today be its last. Cancel goes back to editing.
- */
+/** When the task reminds: its times, or the usual one from Settings unless that had already gone by when the task was made for the day. */
 @Composable
-internal fun PastEndDialog(task: Task, today: LocalDate, onLastDay: () -> Unit, onEndNow: () -> Unit, onDismiss: () -> Unit) {
-    val format = rememberTaskFormat()
-    val repeat = task.repeat ?: return
-    val text = when (val end = repeat.end) {
-        is RepeatEnd.After -> pluralStringResource(R.plurals.edit_past_end_count, end.count, repeat.daysBy(today), end.count)
-        is RepeatEnd.OnDate -> stringResource(R.string.edit_past_end_date, format.day(end.date, today))
-        RepeatEnd.Never -> return
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.edit_past_end_title)) },
-        text = { Text(text) },
-        // Three buttons don't fit one row in every language, so they wrap rather than widen the dialog.
-        confirmButton = {
-            FlowRow(horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.dialog_cancel)) }
-                if (task.dueDate == today) {
-                    TextButton(onClick = onLastDay) { Text(stringResource(R.string.edit_past_end_last_day)) }
-                }
-                TextButton(onClick = onEndNow) { Text(stringResource(R.string.edit_past_end_now)) }
-            }
-        },
-    )
+private fun reminderText(task: Task, now: LocalDateTime, format: TaskFormat): String {
+    val usualTime = LocalAllDayReminder.current
+    val none = stringResource(R.string.property_none)
+    val day = task.dueDate ?: return none
+    if (!task.remind) return none
+    if (task.times.isNotEmpty()) return task.times.joinToString(", ", transform = format::time)
+    val reminded = day.atTime(usualTime).atZone(ZoneId.systemDefault()).toInstant() > task.createdAt
+    return if (reminded || task.nextReminder(now, usualTime) != null) format.time(usualTime) else none
 }

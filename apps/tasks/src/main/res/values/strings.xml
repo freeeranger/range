@@ -2,10 +2,10 @@
     <string name="app_name">Range Tasks</string>
     <!-- Dates are formatted in this language, with the phone's region deciding order and clock. -->
     <string name="format_language" translatable="false">en</string>
-    <!-- The app's name in the top bar and under its icon on the home screen, untranslated in every language. -->
+    <!-- The app's name under its icon on the home screen, untranslated in every language. -->
     <string name="app_title" translatable="false">Tasks</string>
 
-    <string name="action_back">Back</string>
+    <string name="action_more">More</string>
     <string name="state_expanded">Expanded</string>
     <string name="state_collapsed">Collapsed</string>
     <string name="dialog_ok">OK</string>
@@ -17,85 +17,138 @@
 
     <!-- List -->
     <string name="tasks_add">New task</string>
-    <string name="tasks_empty">Nothing to do yet.</string>
-    <string name="tasks_all_done">All done for today.</string>
-    <string name="tasks_completed_section">Completed (%1$d)</string>
+    <string name="settings_title">Settings</string>
+    <string name="section_overdue">Overdue</string>
+    <string name="section_today">Today</string>
+    <string name="section_anytime">Anytime</string>
+    <string name="section_missed">Missed</string>
+    <string name="section_done">Done</string>
+    <string name="section_skipped">Skipped</string>
+    <!-- On a missed day of a repeating task: leaves that day out, so it no longer counts as missed. -->
+    <string name="tasks_skip">Skip</string>
+    <string name="tasks_done_section">Done (%1$d)</string>
     <string name="tasks_complete">Mark “%1$s” done</string>
     <string name="tasks_reopen">Mark “%1$s” not done</string>
     <string name="tasks_next">Next: %1$s</string>
-    <string name="settings_title">Settings</string>
+
+    <!-- A day with nothing on it -->
+    <string name="empty_new_title">A fresh start</string>
+    <string name="empty_new">Tasks wait here until their day comes.</string>
+    <string name="empty_done_title">All done for today</string>
+    <string name="empty_done">Enjoy the rest of it.</string>
+    <string name="empty_today_title">Nothing for today</string>
+    <string name="empty_today">A free day.</string>
+    <!-- The next task and its day: "Next up: Water the plants, Sunday". -->
+    <string name="empty_next">Next up: %1$s, %2$s</string>
+    <string name="empty_later">Nothing planned</string>
+    <string name="empty_past">Nothing done this day</string>
+
+    <!-- What the Undo bar says -->
+    <string name="snackbar_done">“%1$s” done</string>
+    <string name="snackbar_progress">“%1$s”: %2$d of %3$d done</string>
+    <string name="snackbar_deleted">“%1$s” deleted</string>
+    <string name="snackbar_skipped">“%1$s” skipped</string>
+    <string name="snackbar_undo">Undo</string>
 
     <!-- New task sheet -->
     <string name="new_task_title">New task</string>
     <string name="new_task_details">Add details</string>
-    <string name="new_task_save">Save</string>
+    <string name="new_task_pick_day">Pick a day</string>
+    <string name="new_task_add">Add task</string>
 
-    <!-- Detail -->
-    <string name="detail_title">Title</string>
-    <string name="detail_details">Add details</string>
+    <!-- A task's properties, as rows on its page and in the new-task sheet, and as the titles of their sheets -->
+    <string name="property_date">Date</string>
+    <string name="property_reminder">Reminder</string>
+    <string name="property_repeat">Repeat</string>
+    <string name="property_none">None</string>
+    <string name="property_never">Never</string>
+    <string name="sheet_done">Done</string>
+
+    <!-- A task's page -->
+    <!-- In the menu of a repeating task: "Skip today", "Skip Sunday". -->
+    <string name="detail_skip">Skip %1$s</string>
     <string name="detail_delete">Delete task</string>
     <string name="detail_mark_done">Mark done</string>
-    <string name="detail_edit">Edit</string>
-    <string name="detail_edit_title">Edit task</string>
-    <string name="detail_save">Save</string>
-    <string name="detail_details_label">Details</string>
-    <string name="detail_no_date">Anytime</string>
-    <string name="detail_anytime_hint">Shows every day until it’s done</string>
-    <string name="detail_discard_title">Discard your changes?</string>
-    <string name="detail_discard">Discard</string>
-    <string name="detail_keep_editing">Keep editing</string>
     <string name="detail_mark_not_done">Mark not done</string>
-    <string name="detail_locked">Ready to tick off: %1$s</string>
+    <string name="detail_progress">%1$d of %2$d done</string>
+    <!-- Over Mark done on a repeat whose next day hasn't come: "This counts for Sunday". -->
+    <string name="detail_early">This counts for %1$s</string>
 
-    <!-- Schedule sheet -->
-    <string name="schedule_add">Add date and time</string>
-    <string name="schedule_remove">Remove date and time</string>
-    <string name="schedule_remove_time">Remove %1$s</string>
-    <string name="schedule_all_day_hint">No reminder time set: you’ll be reminded at %1$s.</string>
-    <string name="schedule_select_time">Select time</string>
-    <string name="schedule_repeat">Repeat</string>
-    <string name="schedule_every">Every</string>
-    <string name="schedule_every_less">Fewer</string>
-    <string name="schedule_every_more">More</string>
-    <string name="schedule_ends">Ends</string>
-    <string name="schedule_ends_never">Never</string>
-    <string name="schedule_ends_on">On date</string>
-    <string name="schedule_ends_after">After</string>
-    <string name="schedule_count_less">Fewer times</string>
-    <string name="schedule_count_more">More times</string>
-    <string name="schedule_last_day">Last day: %1$s</string>
-    <string name="edit_past_end_title">Already past the end</string>
-    <string name="edit_past_end_date">It\'s already past %1$s, so ending then ends it.</string>
-    <string name="edit_past_end_last_day">Last day today</string>
-    <string name="edit_past_end_now">End now</string>
-    <plurals name="edit_past_end_count">
-        <item quantity="one">This is day %1$d, so ending after %2$d time ends it.</item>
-        <item quantity="other">This is day %1$d, so ending after %2$d times ends it.</item>
+    <!-- Reminder sheet -->
+    <string name="reminder_on">Remind me</string>
+    <!-- Beside the time tasks without one of their own remind at, picked in Settings. -->
+    <string name="reminder_usual_time">Usual time</string>
+    <string name="reminder_add_time">Add a time</string>
+    <string name="reminder_remove_time">Remove %1$s</string>
+    <string name="reminder_select_time">Select time</string>
+    <string name="reminder_sets_day">Sets the date to %1$s.</string>
+    <string name="reminder_passed">That time has already passed, so no reminder will come.</string>
+    <string name="reminder_passed_several">Those times have already passed, so no reminder will come.</string>
+    <!-- Over a choice between "Once" and "3 times", for a task with several reminders a day. -->
+    <string name="reminder_ticks">Done when ticked off</string>
+    <string name="reminder_ticks_once">Once</string>
+    <string name="reminder_ticks_each">%1$d times</string>
+
+    <!-- Repeat sheet -->
+    <string name="repeat_day">Day</string>
+    <string name="repeat_week">Week</string>
+    <string name="repeat_month">Month</string>
+    <string name="repeat_year">Year</string>
+    <!-- Beside "2 weeks". -->
+    <string name="repeat_every">Every</string>
+    <string name="repeat_every_less">Fewer</string>
+    <string name="repeat_every_more">More</string>
+    <string name="repeat_starts">Starts</string>
+    <!-- In place of Starts, for one counted from when it's done. -->
+    <string name="repeat_next">Next time</string>
+    <!-- A monthly repeat goes by its date ("Day 23") or a weekday, such as the first Monday. -->
+    <string name="repeat_by_date">Day %1$d</string>
+    <string name="repeat_by_weekday">A weekday</string>
+    <string name="repeat_week_1">1st</string>
+    <string name="repeat_week_2">2nd</string>
+    <string name="repeat_week_3">3rd</string>
+    <string name="repeat_week_4">4th</string>
+    <string name="repeat_week_last">Last</string>
+    <string name="repeat_from_done">Count from when it’s done</string>
+    <!-- "Comes back 3 days after you tick it off." -->
+    <string name="repeat_from_done_hint">Comes back %1$s after you tick it off.</string>
+    <string name="repeat_ends">Ends</string>
+    <string name="repeat_ends_on">On a day</string>
+    <string name="repeat_ends_after">After</string>
+    <string name="repeat_last_day">Last day</string>
+    <string name="repeat_count_less">Fewer times</string>
+    <string name="repeat_count_more">More times</string>
+    <plurals name="count_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
     </plurals>
-    <string name="schedule_clear">Clear</string>
-    <string name="schedule_done">Done</string>
-    <plurals name="unit_day">
-        <item quantity="one">Day</item>
-        <item quantity="other">Days</item>
+    <plurals name="count_weeks">
+        <item quantity="one">%1$d week</item>
+        <item quantity="other">%1$d weeks</item>
     </plurals>
-    <plurals name="unit_week">
-        <item quantity="one">Week</item>
-        <item quantity="other">Weeks</item>
+    <plurals name="count_months">
+        <item quantity="one">%1$d month</item>
+        <item quantity="other">%1$d months</item>
     </plurals>
-    <plurals name="unit_month">
-        <item quantity="one">Month</item>
-        <item quantity="other">Months</item>
+    <plurals name="count_years">
+        <item quantity="one">%1$d year</item>
+        <item quantity="other">%1$d years</item>
     </plurals>
-    <plurals name="unit_year">
-        <item quantity="one">Year</item>
-        <item quantity="other">Years</item>
-    </plurals>
-    <plurals name="unit_times">
-        <item quantity="one">time</item>
-        <item quantity="other">times</item>
+    <plurals name="count_times">
+        <item quantity="one">%1$d time</item>
+        <item quantity="other">%1$d times</item>
     </plurals>
 
     <!-- Repeat summaries -->
+    <!-- "Every month on the first Monday" -->
+    <string name="repeat_on_week">%1$s on the %2$s %3$s</string>
+    <string name="week_first">first</string>
+    <string name="week_second">second</string>
+    <string name="week_third">third</string>
+    <string name="week_fourth">fourth</string>
+    <string name="week_last">last</string>
+    <!-- "3 days after it’s done" -->
+    <string name="repeat_after_done">%1$s after it’s done</string>
     <plurals name="repeat_days">
         <item quantity="one">Every day</item>
         <item quantity="other">Every %1$d days</item>
@@ -119,64 +172,48 @@
         <item quantity="other">%1$d times</item>
     </plurals>
 
-    <!-- Notifications -->
-    <string name="notification_channel_reminders">Reminders</string>
-    <string name="notification_channel_reminders_description">A notification when a task is due</string>
-    <string name="notification_complete">Complete</string>
-
-    <!-- Several times a day -->
-    <string name="tasks_progress">%1$d of %2$d</string>
-    <string name="detail_progress">%1$d of %2$d done</string>
-    <string name="snackbar_done">“%1$s” done</string>
-    <string name="snackbar_progress">“%1$s”: %2$d of %3$d done</string>
-    <string name="snackbar_undo">Undo</string>
-    <string name="schedule_reminders">Reminders</string>
-    <string name="schedule_add_reminder">Add reminder</string>
-    <string name="schedule_add_another_reminder">Add another reminder</string>
-    <string name="schedule_several_hint">Tick it off %1$d times a day, once for each reminder.</string>
-
-    <!-- Days -->
-    <string name="section_overdue">Overdue</string>
-    <string name="section_today">Today</string>
-    <string name="section_anytime">Anytime</string>
-    <string name="day_empty_today">Nothing left for today.</string>
-    <string name="day_empty">Nothing planned.</string>
-    <string name="section_missed">Missed</string>
-    <string name="section_completed">Completed</string>
-    <string name="day_empty_past">Nothing ticked off this day.</string>
-    <string name="action_go_to_date">Go to date</string>
-
-    <!-- Settings -->
-    <string name="settings_reminders">Reminders</string>
-    <string name="settings_all_day_reminder">Tasks without a time</string>
-    <string name="snackbar_deleted">“%1$s” deleted</string>
-
     <!-- A repeating task's history, opened from a row on its page -->
     <string name="history_title">History</string>
-    <plurals name="history_row_streak">
-        <item quantity="one">%d day in a row</item>
-        <item quantity="other">%d days in a row</item>
+    <!-- For one counted from when it's done: "Last done yesterday", and how far apart its times are. -->
+    <string name="history_last_done">Last done %1$s</string>
+    <plurals name="history_about_every">
+        <item quantity="one">About every day</item>
+        <item quantity="other">About every %d days</item>
+    </plurals>
+    <plurals name="history_times_done">
+        <item quantity="one">time done</item>
+        <item quantity="other">times done</item>
+    </plurals>
+    <plurals name="history_apart">
+        <item quantity="one">day apart on average</item>
+        <item quantity="other">days apart on average</item>
     </plurals>
     <string name="history_row_best">Best %d</string>
-    <string name="history_week">Week</string>
-    <string name="history_month">Month</string>
-    <string name="history_year">Year</string>
-    <!-- Under the number of finished days in a row up to today. -->
-    <plurals name="history_streak">
+    <!-- After or under the number of its days finished one after another, up to now. -->
+    <plurals name="history_streak_days">
         <item quantity="one">day in a row</item>
         <item quantity="other">days in a row</item>
     </plurals>
+    <plurals name="history_streak_weeks">
+        <item quantity="one">week in a row</item>
+        <item quantity="other">weeks in a row</item>
+    </plurals>
+    <plurals name="history_streak_months">
+        <item quantity="one">month in a row</item>
+        <item quantity="other">months in a row</item>
+    </plurals>
+    <plurals name="history_streak_years">
+        <item quantity="one">year in a row</item>
+        <item quantity="other">years in a row</item>
+    </plurals>
+    <plurals name="history_streak_times">
+        <item quantity="one">time in a row</item>
+        <item quantity="other">times in a row</item>
+    </plurals>
     <!-- Under the longest run of finished days so far. -->
     <string name="history_best">best</string>
-    <!-- Under the share of days done in the week, month or year shown. -->
-    <string name="history_rate_this_week">this week</string>
-    <string name="history_rate_that_week">that week</string>
+    <!-- Under the share of the month's days done: "in October". -->
     <string name="history_rate_month">in %s</string>
-    <string name="history_rate_year">in %s</string>
-    <plurals name="history_days">
-        <item quantity="one">%1$d of %2$d day done</item>
-        <item quantity="other">%1$d of %2$d days done</item>
-    </plurals>
     <plurals name="history_part_done">
         <item quantity="one">%d part done</item>
         <item quantity="other">%d part done</item>
@@ -185,20 +222,34 @@
         <item quantity="one">%d missed</item>
         <item quantity="other">%d missed</item>
     </plurals>
-    <string name="history_status_done">Done</string>
-    <string name="history_status_missed">Missed</string>
+    <plurals name="history_skipped">
+        <item quantity="one">%d skipped</item>
+        <item quantity="other">%d skipped</item>
+    </plurals>
     <string name="history_previous">Previous</string>
     <string name="history_next">Next</string>
     <!-- Read out after a calendar day's date. -->
     <string name="history_day_done">done</string>
     <string name="history_day_missed">missed</string>
+    <string name="history_day_skipped">skipped</string>
 
-    <!-- The new-task sheet and a task's page: its properties as rows -->
-    <string name="new_task_pick_day">Pick a day</string>
-    <string name="new_task_add">Add task</string>
-    <string name="property_date">Date</string>
-    <string name="property_time">Time</string>
-    <string name="property_none">None</string>
-    <string name="action_more">More</string>
-    <string name="property_never">Never</string>
+    <!-- The coming days, opened from the calendar icon -->
+    <string name="upcoming_title">Upcoming</string>
+
+    <!-- Settings -->
+    <string name="settings_reminders">Reminders</string>
+    <string name="settings_all_day_reminder">Tasks without a time</string>
+    <!-- How long the Snooze button on a reminder puts it off -->
+    <string name="settings_snooze">Snooze</string>
+    <string name="count_minutes">%1$d min</string>
+    <plurals name="count_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+
+    <!-- Notifications -->
+    <string name="notification_channel_reminders">Reminders</string>
+    <string name="notification_channel_reminders_description">A notification when a task is due</string>
+    <!-- "Snooze 1 hour" -->
+    <string name="notification_snooze">Snooze %1$s</string>
 </resources>

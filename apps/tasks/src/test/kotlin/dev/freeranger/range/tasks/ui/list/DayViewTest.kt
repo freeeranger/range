@@ -7,6 +7,7 @@ import dev.freeranger.range.tasks.data.RepeatUnit
 import dev.freeranger.range.tasks.data.Schedule
 import dev.freeranger.range.tasks.data.Task
 import dev.freeranger.range.tasks.data.check
+import dev.freeranger.range.tasks.data.skip
 import dev.freeranger.range.tasks.data.withSchedule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -128,16 +129,36 @@ class DayViewTest {
     }
 
     @Test
-    fun `undated tasks show on every day from today until done, then only under the day they were done`() {
+    fun `undated tasks are on today's list until done, then only under the day they were done`() {
         val saturday = friday.plusDays(1)
-        assertEquals(listOf(milk), dayView(all, emptyList(), saturday, friday).anytime)
-        assertEquals(listOf(milk), dayView(all, emptyList(), friday.plusDays(60), friday).anytime)
+        assertEquals(listOf(milk), dayView(all, emptyList(), friday, friday).anytime)
+        assertEquals(emptyList<Task>(), dayView(all, emptyList(), saturday, friday).anytime)
         assertEquals(DayView(), dayView(listOf(milk), emptyList(), friday.minusDays(1), friday))
 
         val done = milk.copy(completedAt = instant(friday.atTime(9, 0)))
         val history = listOf(ticked(done, friday.atTime(9, 0)))
         assertEquals(listOf(done), dayView(listOf(done), history, friday, friday).completed)
         assertEquals(DayView(), dayView(listOf(done), history, saturday, friday))
+    }
+
+    @Test
+    fun `a missed daily task is on today, and yesterday's page has yesterday's`() {
+        val saturday = friday.plusDays(1)
+        // Still on Friday in the database, before the app has moved it on.
+        val view = dayView(listOf(creatine), emptyList(), saturday, saturday)
+        assertEquals(emptyList<Task>(), view.overdue)
+        assertEquals(listOf(saturday), view.due.map { it.dueDate })
+        assertEquals(listOf(creatine.id), dayView(listOf(creatine), emptyList(), friday, saturday).missed.map { it.id })
+    }
+
+    @Test
+    fun `a day done early lists it as done, and not to do again`() {
+        val monday = friday.plusDays(3)
+        val plants = task(10, "Water the plants", Schedule(monday, emptyList(), Repeat(unit = RepeatUnit.Week, anchor = monday)))
+        val done = plants.check(friday.atTime(18, 0), instant(friday.atTime(18, 0)))
+        val log = listOf(Completion(taskId = done.id, day = monday, at = instant(friday.atTime(18, 0))))
+        assertEquals(DayView(completed = listOf(done)), dayView(listOf(done), log, monday, friday))
+        assertEquals(listOf(done), dayView(listOf(done), log, monday.plusWeeks(1), friday).due)
     }
 
     @Test
@@ -177,5 +198,48 @@ class DayViewTest {
         assertEquals(mapOf(moved.id to 1), view.missedTicks)
         assertEquals(emptyList<Task>(), view.completed)
         assertEquals(emptySet<LocalDate>(), markedDays(listOf(gym), listOf(partDone.copy(taskId = gym.id)), friday, thursday, thursday))
+    }
+
+    @Test
+    fun `a skipped repeat is listed as skipped, neither to do nor missed`() {
+        val skipped = creatine.skip(friday, friday.atTime(9, 0), instant(friday.atTime(9, 0)))
+        assertEquals(DayView(skipped = listOf(skipped)), dayView(listOf(skipped), emptyList(), friday, friday))
+        val saturday = friday.plusDays(1)
+        assertEquals(listOf(skipped), dayView(listOf(skipped), emptyList(), saturday, friday).due)
+        val gone = dayView(listOf(skipped), emptyList(), friday, saturday)
+        assertEquals(emptyList<Task>(), gone.missed)
+        assertEquals(listOf(skipped), gone.skipped)
+    }
+
+    @Test
+    fun `one counted from when it's done waits under overdue, and is never missed`() {
+        val filter = task(11, "Clean the filter", Schedule(friday, emptyList(), Repeat(3, afterDone = true, anchor = friday)))
+        val monday = friday.plusDays(3)
+        assertEquals(listOf(filter), dayView(listOf(filter), emptyList(), monday, monday).overdue)
+        val done = filter.check(monday.atTime(18, 0), instant(monday.atTime(18, 0)))
+        assertEquals(DayView(), dayView(listOf(done), listOf(ticked(done, monday.atTime(18, 0))), friday, monday))
+        assertEquals(listOf(done), dayView(listOf(done), emptyList(), monday.plusDays(3), monday).due)
+        assertEquals(emptyList<Task>(), dayView(listOf(done), emptyList(), monday.plusDays(6), monday).due)
+    }
+
+    @Test
+    fun `what's coming goes day by day from tomorrow, with everyday tasks once`() {
+        val coming = upcoming(all, friday, from = friday.withDayOfMonth(1), until = friday.plusDays(7))
+        assertEquals(listOf(creatine), coming.everyDay)
+        val monday = friday.plusDays(3)
+        // The gym is on Mondays and Wednesdays; overdue and undated tasks are today's.
+        assertEquals(listOf(monday to listOf(dentist, gym), friday.plusDays(5) to listOf(gym)), coming.days)
+        assertTrue(upcoming(listOf(rent, milk), friday, friday, friday.plusDays(30)).isEmpty)
+    }
+
+    @Test
+    fun `everyday tasks aren't coming in a month they've ended by, and an overdue one's next day is`() {
+        val short = task(6, "Antibiotics", Schedule(friday, listOf(morning), Repeat(end = RepeatEnd.After(3), anchor = friday)))
+        val december = LocalDate.of(2026, 12, 1)
+        assertTrue(upcoming(listOf(short), friday, december, december.plusDays(30)).isEmpty)
+
+        val plants = task(10, "Water the plants", Schedule(friday, emptyList(), Repeat(unit = RepeatUnit.Week, anchor = friday)))
+        val tuesday = friday.plusDays(4)
+        assertEquals(listOf(friday.plusWeeks(1)), upcoming(listOf(plants), tuesday, tuesday, tuesday.plusDays(7)).days.map { it.first })
     }
 }

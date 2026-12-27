@@ -7,40 +7,40 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.freeranger.range.tasks.data.Completion
-import dev.freeranger.range.tasks.data.HistoryView
 import dev.freeranger.range.tasks.data.Repeat
 import dev.freeranger.range.tasks.data.RepeatEnd
 import dev.freeranger.range.tasks.data.RepeatUnit
 import dev.freeranger.range.tasks.data.Schedule
 import dev.freeranger.range.tasks.data.Task
 import dev.freeranger.range.tasks.data.check
-import dev.freeranger.range.tasks.data.rescheduled
 import dev.freeranger.range.tasks.data.withSchedule
-import dev.freeranger.range.tasks.ui.detail.PastEndDialog
 import dev.freeranger.range.tasks.ui.detail.TaskDetailActions
 import dev.freeranger.range.tasks.ui.detail.TaskDetailScreen
 import dev.freeranger.range.tasks.ui.detail.TaskHistoryScreen
 import dev.freeranger.range.tasks.ui.list.TaskListActions
 import dev.freeranger.range.tasks.ui.list.TaskListScreen
 import dev.freeranger.range.tasks.ui.list.TaskListState
-import dev.freeranger.range.tasks.ui.schedule.ScheduleSheet
+import dev.freeranger.range.tasks.ui.schedule.DateSheet
+import dev.freeranger.range.tasks.ui.schedule.ReminderSheet
+import dev.freeranger.range.tasks.ui.schedule.RepeatSheet
 import dev.freeranger.range.tasks.ui.settings.TasksSettingsScreen
+import dev.freeranger.range.tasks.ui.upcoming.UpcomingScreen
 import dev.freeranger.range.ui.components.RangeTimePickerDialog
 import dev.freeranger.range.ui.settings.RangeAboutScreen
 import dev.freeranger.range.ui.settings.RangeAppIcon
@@ -65,6 +65,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -73,7 +74,7 @@ import java.time.ZoneId
 
 /**
  * Renders every screen on the JVM, sheets and dialogs included.
- * `./gradlew :apps:tasks:recordRoborazziDebug` updates apps/tasks/screenshots.
+ * `./gradlew :apps:tasks:recordRoborazziGithubDebug` updates apps/tasks/screenshots.
  */
 @OptIn(ExperimentalRoborazziApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -95,7 +96,7 @@ class ScreenshotTest {
     private val vitamins = task(2, "Take vitamins", "With breakfast and dinner", Schedule(friday, listOf(morning, evening), Repeat(anchor = friday)))
         .check(friday.atTime(8, 5), nowInstant)
 
-    // Ticked off for this week already: on Sunday's occurrence, which can't be ticked yet.
+    // Ticked off for this week already: on Sunday's occurrence, which can be done early.
     private val plants = task(4, "Water the plants", schedule = Schedule(friday.plusDays(2), emptyList(), Repeat(unit = RepeatUnit.Week, anchor = friday.plusDays(2))))
 
     private val thursday = friday.minusDays(1)
@@ -142,7 +143,7 @@ class ScreenshotTest {
     @Composable
     private fun List(
         initiallyAdding: Boolean = false,
-        initiallyShowingCompleted: Boolean = false,
+        initiallyShowingDone: Boolean = false,
         listState: TaskListState = state,
         day: LocalDate? = null,
     ) =
@@ -152,32 +153,173 @@ class ScreenshotTest {
             actions = TaskListActions(),
             initiallySelected = day,
             initiallyAdding = initiallyAdding,
-            initiallyShowingCompleted = initiallyShowingCompleted,
+            initiallyShowingDone = initiallyShowingDone,
         )
 
     @Test
     fun list() = capture { List() }
 
     @Test
-    fun listCompletedOpen() = capture { List(initiallyShowingCompleted = true) }
+    fun listDoneOpen() = capture { List(initiallyShowingDone = true) }
 
+    /** Enough to scroll: the week strip folds away and + down to its icon. */
     @Test
-    fun scheduleEndsAfter() {
-        val start = friday.minusDays(17)
-        compose.setContent {
-            RangeTheme(accent = RangeAccents.Tasks, appearance = RangeAppearance(dynamicColor = false)) {
-                ScheduleSheet(
-                    initial = Schedule(start, emptyList(), Repeat(end = RepeatEnd.After(30), anchor = start)),
-                    today = friday,
-                    onDone = {},
-                    onDismiss = {},
-                )
-            }
-        }
-        compose.onNodeWithText("Last day", substring = true).performScrollTo()
+    fun listScrolled() {
+        val many = state.copy(tasks = state.tasks + (20L..32L).map { task(it, "Something to do, number ${it - 19}", schedule = Schedule(friday)) })
+        compose.setContent { RangeTheme(accent = RangeAccents.Tasks, appearance = RangeAppearance(dynamicColor = false)) { List(listState = many) } }
+        compose.onNodeWithText("Pay rent").performTouchInput { swipeUp(startY = 0f, endY = -400f, durationMillis = 300) }
         compose.waitForIdle()
         captureScreenRoboImage()
     }
+
+    @Test
+    @Config(qualifiers = "w915dp-h412dp-land-night-xxhdpi")
+    fun listLandscape() = capture { List() }
+
+    @Test
+    fun sheetDate() = capture {
+        List()
+        DateSheet("Date", friday.plusDays(6), friday, onPick = {}, onDismiss = {}, onAnytime = {})
+    }
+
+    @Test
+    fun sheetDatePickingMonth() {
+        compose.setContent {
+            RangeTheme(accent = RangeAccents.Tasks, appearance = RangeAppearance(dynamicColor = false)) {
+                List()
+                DateSheet("Starts", friday, friday, onPick = {}, onDismiss = {})
+            }
+        }
+        compose.onNodeWithText("October 2026").performClick()
+        compose.waitForIdle()
+        captureScreenRoboImage()
+    }
+
+    @Test
+    fun sheetReminder() = capture {
+        List()
+        ReminderSheet(Schedule(friday), now, onDone = {}, onDismiss = {})
+    }
+
+    private val twice = Schedule(friday, listOf(LocalTime.of(7, 30), LocalTime.of(18, 0)), Repeat(anchor = friday), tickOnce = true)
+
+    @Test
+    fun sheetReminderSeveral() = capture {
+        List()
+        ReminderSheet(twice, now, onDone = {}, onDismiss = {})
+    }
+
+    @Test
+    @Config(qualifiers = "sv-rSE-$PHONE")
+    fun sheetReminderSeveralSwedish() = capture {
+        List()
+        ReminderSheet(twice, now, onDone = {}, onDismiss = {})
+    }
+
+    // Every day since the 6th, ending after 30 times counted from there.
+    private val ending = friday.minusDays(17).let { Schedule(it, emptyList(), Repeat(end = RepeatEnd.After(30), anchor = it)) }
+    private val weekly = Schedule(friday, emptyList(), Repeat(every = 2, unit = RepeatUnit.Week, weekdays = setOf(1, 3, 5), end = RepeatEnd.OnDate(friday.plusMonths(2)), anchor = friday))
+
+    @Test
+    fun sheetRepeatWeekly() = capture {
+        List()
+        RepeatSheet(weekly, friday, friday, onDone = {}, onDismiss = {})
+    }
+
+    @Test
+    @Config(qualifiers = "sv-rSE-$PHONE")
+    fun sheetRepeatWeeklySwedish() = capture {
+        List()
+        RepeatSheet(weekly, friday, friday, onDone = {}, onDismiss = {})
+    }
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun sheetRepeatWeeklyLight() = capture(RangeAppearance(theme = ThemeMode.Light, dynamicColor = false)) {
+        List()
+        RepeatSheet(weekly, friday, friday, onDone = {}, onDismiss = {})
+    }
+
+    @Test
+    fun sheetRepeatEndsAfter() = capture {
+        List()
+        RepeatSheet(ending, friday, friday, onDone = {}, onDismiss = {})
+    }
+
+    @Test
+    fun sheetRepeatNever() = capture {
+        List()
+        RepeatSheet(Schedule(friday), friday, friday, onDone = {}, onDismiss = {})
+    }
+
+    private val firstMonday = Schedule(friday.plusDays(10), emptyList(), Repeat(unit = RepeatUnit.Month, weekdays = setOf(1), weekOfMonth = 1, anchor = friday.plusDays(10)))
+    private val afterDone = Schedule(friday.minusDays(1), emptyList(), Repeat(every = 3, afterDone = true, anchor = friday.minusDays(1)))
+
+    @Test
+    fun sheetRepeatFirstMonday() = capture {
+        List()
+        RepeatSheet(firstMonday, firstMonday.date, friday, onDone = {}, onDismiss = {})
+    }
+
+    @Test
+    @Config(qualifiers = "sv-rSE-$PHONE")
+    fun sheetRepeatFirstMondaySwedish() = capture {
+        List()
+        RepeatSheet(firstMonday, firstMonday.date, friday, onDone = {}, onDismiss = {})
+    }
+
+    @Test
+    fun sheetRepeatAfterDone() = capture {
+        List()
+        RepeatSheet(afterDone, afterDone.date, friday, onDone = {}, onDismiss = {})
+    }
+
+    @Test
+    @Config(qualifiers = "sv-rSE-$PHONE")
+    fun sheetRepeatAfterDoneSwedish() = capture {
+        List()
+        RepeatSheet(afterDone, afterDone.date, friday, onDone = {}, onDismiss = {})
+    }
+
+    private val planned = state.copy(
+        tasks = state.tasks + listOf(
+            task(21, "Pay rent", schedule = Schedule(friday.plusDays(7), emptyList(), Repeat(unit = RepeatUnit.Month, weekdays = setOf(5), weekOfMonth = Repeat.LAST_WEEK, anchor = friday.plusDays(7)))),
+            task(22, "Gym", schedule = Schedule(friday.plusDays(3), listOf(LocalTime.of(18, 0)), Repeat(unit = RepeatUnit.Week, weekdays = setOf(1, 4), anchor = friday.plusDays(3)))),
+            task(23, "Antibiotics", schedule = Schedule(friday, listOf(morning, evening), Repeat(end = RepeatEnd.OnDate(friday.plusDays(6)), anchor = friday))),
+            task(24, "Mum’s birthday", schedule = Schedule(LocalDate.of(2026, 12, 12), emptyList(), Repeat(unit = RepeatUnit.Year, anchor = LocalDate.of(2026, 12, 12)))),
+        ),
+    )
+
+    @Composable
+    private fun Coming(day: LocalDate = friday, listState: TaskListState = planned) =
+        UpcomingScreen(listState.tasks, listState.completions, selected = day, today = friday, onBack = {}, onOpenTask = {}, onOpenDay = {})
+
+    @Test
+    fun upcoming() = capture { Coming() }
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun upcomingLight() = capture(RangeAppearance(theme = ThemeMode.Light, dynamicColor = false)) { Coming() }
+
+    @Test
+    @Config(qualifiers = "sv-rSE-$PHONE")
+    fun upcomingSwedish() = capture { Coming() }
+
+    @Test
+    fun upcomingDecember() = capture { Coming(day = LocalDate.of(2026, 12, 9)) }
+
+    @Test
+    fun upcomingEmpty() = capture { Coming(listState = TaskListState(loaded = true)) }
+
+    // Skipped on Thursday; the stretch was missed.
+    private val withSkipped = plants.copy(id = 25, title = "Practise piano", repeat = Repeat(anchor = friday.minusDays(9), skipped = setOf(thursday, friday)), dueDate = friday.plusDays(1))
+    private val missing = task(26, "Read", schedule = Schedule(friday.minusDays(9), listOf(LocalTime.of(21, 0)), Repeat(anchor = friday.minusDays(9)))).copy(dueDate = friday)
+
+    @Test
+    fun listYesterdaySkipped() = capture { List(listState = state.copy(tasks = state.tasks + withSkipped + missing), day = thursday) }
+
+    @Test
+    fun listSkipped() = capture { List(listState = state.copy(tasks = state.tasks + withSkipped)) }
 
     private fun updates(status: UpdateStatus) = RangeUpdatesUi(
         version = "0.1.0-nightly.97",
@@ -217,7 +359,7 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "sv-rSE-$PHONE")
-    fun listSwedish() = capture { List(initiallyShowingCompleted = true) }
+    fun listSwedish() = capture { List(initiallyShowingDone = true) }
 
     @Test
     fun listMonday() = capture { List(day = friday.plusDays(3)) }
@@ -257,6 +399,23 @@ class ScreenshotTest {
         List(listState = state.copy(tasks = state.tasks.filter { it.id in setOf(6L, 7L) }, completions = state.completions.filter { it.taskId in setOf(6L, 7L) }))
     }
 
+    /** Nothing today, but something coming. */
+    @Test
+    fun listFreeDay() = capture { List(listState = state.copy(tasks = listOf(plants), completions = emptyList())) }
+
+    @Test
+    fun listNothingPlanned() = capture { List(listState = TaskListState(tasks = listOf(state.tasks.first()), loaded = true), day = friday.plusDays(4)) }
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun listAllDoneLight() = capture(RangeAppearance(theme = ThemeMode.Light, dynamicColor = false)) {
+        List(listState = state.copy(tasks = state.tasks.filter { it.id in setOf(6L, 7L) }, completions = state.completions.filter { it.taskId in setOf(6L, 7L) }))
+    }
+
+    /** Sunday's watering, on Sunday's page two days early: it can be ticked off, the vitamins' later days can't. */
+    @Test
+    fun listSunday() = capture { List(day = friday.plusDays(2)) }
+
     @Test
     fun listDeleted() = capture {
         val snackbar = remember { SnackbarHostState() }
@@ -268,24 +427,8 @@ class ScreenshotTest {
     fun newTask() = capture { List(initiallyAdding = true) }
 
     @Test
-    fun scheduleRepeatingWeekly() = capture {
-        List()
-        ScheduleSheet(
-            initial = Schedule(
-                date = friday,
-                times = listOf(LocalTime.of(7, 30), LocalTime.of(18, 0)),
-                repeat = Repeat(unit = RepeatUnit.Week, weekdays = setOf(1, 3, 5), end = RepeatEnd.After(10), anchor = friday),
-            ),
-            today = friday,
-            onDone = {},
-            onDismiss = {},
-            onClear = {},
-        )
-    }
-
-    @Test
     @Config(qualifiers = "+notnight")
-    fun listLight() = capture(RangeAppearance(theme = ThemeMode.Light, dynamicColor = false)) { List(initiallyShowingCompleted = true) }
+    fun listLight() = capture(RangeAppearance(theme = ThemeMode.Light, dynamicColor = false)) { List(initiallyShowingDone = true) }
 
     @Test
     fun listPureBlack() = capture(RangeAppearance(dynamicColor = false, pureBlack = true)) { List() }
@@ -308,50 +451,78 @@ class ScreenshotTest {
     fun detail() = capture { TaskDetailScreen(vitaminsSince, now, TaskDetailActions(), history = vitaminsHistory) }
 
     @Composable
-    private fun History(view: HistoryView, initialDay: LocalDate = friday) {
-        var shown by remember { mutableStateOf(view) }
-        TaskHistoryScreen(vitaminsSince, vitaminsHistory, friday, shown, onPickView = { shown = it }, onBack = {}, onOpenDay = {}, initialDay = initialDay)
-    }
+    private fun History(initialDay: LocalDate = friday) =
+        TaskHistoryScreen(vitaminsSince, vitaminsHistory, friday, onBack = {}, onOpenDay = {}, initialDay = initialDay)
 
     @Test
-    fun historyWeek() = capture { History(HistoryView.Week) }
+    fun history() = capture { History() }
 
     @Test
-    fun historyMonth() = capture { History(HistoryView.Month) }
+    fun historyLastMonth() = capture { History(initialDay = friday.minusMonths(1)) }
 
     @Test
-    fun historyLastMonth() = capture { History(HistoryView.Month, initialDay = friday.minusMonths(1)) }
-
-    @Test
-    fun historyYear() = capture { History(HistoryView.Year) }
+    @Config(qualifiers = "+notnight")
+    fun historyLight() = capture(RangeAppearance(theme = ThemeMode.Light, dynamicColor = false)) { History(initialDay = friday.minusMonths(1)) }
 
     @Test
     @Config(qualifiers = "sv-rSE-$PHONE")
-    fun historyMonthSwedish() = capture { History(HistoryView.Month) }
+    fun historySwedish() = capture { History() }
+
+    // Watered every Sunday since August but one, and this week's done two days early.
+    private val firstSunday = friday.plusDays(2).minusWeeks(9)
+    private val plantsSince = Task(id = 4, title = "Water the plants", createdAt = firstSunday.atTime(7, 0).atZone(ZoneId.systemDefault()).toInstant())
+        .withSchedule(Schedule(firstSunday, emptyList(), Repeat(unit = RepeatUnit.Week, anchor = firstSunday)), firstSunday.atTime(7, 0))
+        .copy(dueDate = friday.plusDays(9), occurrence = 11, lastDoneAt = nowInstant, lastDoneDay = friday.plusDays(2))
+    private val plantsHistory = (0L..9L).filter { it != 4L }.map { week ->
+        Completion(taskId = 4, day = firstSunday.plusWeeks(week), at = firstSunday.plusWeeks(week).atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant())
+    }
+
+    @Test
+    fun historyWeekly() = capture { TaskHistoryScreen(plantsSince, plantsHistory, friday, onBack = {}, onOpenDay = {}) }
+
+    /** A weekly task done for this week already. */
+    @Test
+    fun detailDone() = capture { TaskDetailScreen(plantsSince, now, TaskDetailActions(), history = plantsHistory) }
 
     @Test
     @Config(qualifiers = "sv-rSE-$PHONE")
     fun detailSwedish() = capture { TaskDetailScreen(vitaminsSince, now, TaskDetailActions(), history = vitaminsHistory) }
 
-    // Stretching every day since 1 October; the edit ends it after 10 times on day 23.
-    private val pastEnd = task(6, "Stretch", schedule = Schedule(friday.minusDays(22), emptyList(), Repeat(anchor = friday.minusDays(22))))
-        .rescheduled(Schedule(friday.minusDays(22), emptyList(), Repeat(end = RepeatEnd.After(10), anchor = friday.minusDays(22))), now)
+    @Test
+    fun historySkipped() = capture {
+        val week = (8L..12L).map(friday::minusDays).toSet()
+        TaskHistoryScreen(vitaminsSince.copy(repeat = vitaminsSince.repeat!!.copy(skipped = week)), vitaminsHistory.filter { it.day !in week }, friday, onBack = {}, onOpenDay = {})
+    }
 
-    @Composable
-    private fun PastEnd() {
-        TaskDetailScreen(pastEnd, now, TaskDetailActions())
-        PastEndDialog(pastEnd, friday, onLastDay = {}, onEndNow = {}, onDismiss = {})
+    // Every three days or so, whenever it was done, and a day overdue.
+    private val filter = task(27, "Clean the coffee machine", schedule = afterDone)
+    private val filterHistory = listOf(4L, 8, 11, 15, 18, 21, 26).map {
+        Completion(taskId = 27, day = friday.minusDays(it), at = friday.minusDays(it).atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant())
     }
 
     @Test
-    fun detailPastEnd() = capture { PastEnd() }
+    fun detailAfterDone() = capture { TaskDetailScreen(filter, now, TaskDetailActions(), history = filterHistory) }
+
+    @Test
+    fun historyAfterDone() = capture { TaskHistoryScreen(filter, filterHistory, friday, onBack = {}, onOpenDay = {}) }
 
     @Test
     @Config(qualifiers = "sv-rSE-$PHONE")
-    fun detailPastEndSwedish() = capture { PastEnd() }
+    fun historyAfterDoneSwedish() = capture { TaskHistoryScreen(filter, filterHistory, friday, onBack = {}, onOpenDay = {}) }
+
+    /** The menu, where a repeat's day can be skipped. */
+    @Test
+    fun detailMenu() {
+        compose.setContent {
+            RangeTheme(accent = RangeAccents.Tasks, appearance = RangeAppearance(dynamicColor = false)) { TaskDetailScreen(vitaminsSince, now, TaskDetailActions(), history = vitaminsHistory) }
+        }
+        compose.onNodeWithContentDescription("More").performClick()
+        compose.waitForIdle()
+        captureScreenRoboImage()
+    }
 
     @Test
-    fun detailLocked() = capture { TaskDetailScreen(plants, now, TaskDetailActions()) }
+    fun detailEarly() = capture { TaskDetailScreen(plants, now, TaskDetailActions()) }
 
     @Test
     fun detailAnytime() = capture { TaskDetailScreen(state.tasks.first { it.id == 5L }, now, TaskDetailActions()) }
@@ -363,6 +534,14 @@ class ScreenshotTest {
     fun settingsPickingTime() = capture { Settings(initiallyPickingTime = true) }
 
     @Test
+    fun settingsPickingSnooze() {
+        compose.setContent { RangeTheme(accent = RangeAccents.Tasks, appearance = RangeAppearance(dynamicColor = false)) { Settings() } }
+        compose.onNodeWithText("Snooze").performClick()
+        compose.waitForIdle()
+        captureScreenRoboImage()
+    }
+
+    @Test
     @Config(qualifiers = "sv-rSE-$PHONE")
     fun settingsSwedish() = capture { Settings() }
 
@@ -372,6 +551,8 @@ class ScreenshotTest {
         onAppearanceChange = {},
         allDayReminder = LocalTime.of(8, 30),
         onAllDayReminderChange = {},
+        snooze = Duration.ofHours(1),
+        onSnoozeChange = {},
         onBack = {},
         onOpenAbout = {},
         backup = RangeBackup("Tasks", "tasks", CoroutineScope(Dispatchers.Unconfined), { "" }, { true }, { true }),
