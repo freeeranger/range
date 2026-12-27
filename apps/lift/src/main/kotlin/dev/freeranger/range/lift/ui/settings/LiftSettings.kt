@@ -10,10 +10,10 @@ import dev.freeranger.range.lift.LocalAppContainer
 import dev.freeranger.range.lift.R
 import dev.freeranger.range.lift.data.Backup
 import dev.freeranger.range.lift.ui.common.rememberNotificationPermissionRequest
-import dev.freeranger.range.ui.components.RangeSectionHeader
 import dev.freeranger.range.ui.icons.RangeIcons
 import dev.freeranger.range.ui.settings.RangeAppearance
 import dev.freeranger.range.ui.settings.RangeBackup
+import dev.freeranger.range.ui.settings.RangeSettingsCard
 import dev.freeranger.range.ui.settings.RangeSettingsScreen
 import dev.freeranger.range.ui.settings.RangeSwitchRow
 import kotlinx.coroutines.launch
@@ -75,10 +75,21 @@ fun LiftSettingsScreen(
         onOpenAbout = onOpenAbout,
         backup = backup,
         content = {
-            item { RangeSectionHeader(stringResource(R.string.settings_workout)) }
-            item { RangeSwitchRow(RangeIcons.LightMode, stringResource(R.string.settings_keep_screen_on), keepScreenOn, onKeepScreenOnChange) }
             item {
-                RangeSwitchRow(RangeIcons.Notifications, stringResource(R.string.settings_workout_notification), workoutNotification, onWorkoutNotificationChange)
+                RangeSettingsCard(
+                    stringResource(R.string.settings_workout),
+                    listOf(
+                        { RangeSwitchRow(RangeIcons.LightMode, stringResource(R.string.settings_keep_screen_on), keepScreenOn, onKeepScreenOnChange) },
+                        {
+                            RangeSwitchRow(
+                                RangeIcons.Notifications,
+                                stringResource(R.string.settings_workout_notification),
+                                workoutNotification,
+                                onWorkoutNotificationChange,
+                            )
+                        },
+                    ),
+                )
             }
         },
     )
